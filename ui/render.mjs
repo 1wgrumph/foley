@@ -124,6 +124,7 @@ export async function snapshot(root, inline) {
 	const frames = run.frames ?? [];
 	const paths = [
 		run.recording,
+		run.fix?.retake?.video,
 		...frames.map((f) => f.path),
 		...(run.replay?.screenshots ?? []).map((f) => f.path),
 	];
@@ -141,6 +142,7 @@ export async function snapshot(root, inline) {
 		}
 	}
 	const reproduction = JSON.parse(replay);
+	const fix = run.fix ? await fixView(root, run) : null;
 	const report = JSON.parse(proof);
 	const exits = (row) => ({
 		reason: row.reason,
@@ -157,9 +159,45 @@ export async function snapshot(root, inline) {
 			rerun_without_ember:
 				report.rerun_without_ember && exits(report.rerun_without_ember),
 		},
+		fix,
 		observed: reproduction?.observed,
 		reproStatus: reproduction?.status,
 		candidates: await censusRows(root, JSON.parse(census), run, inline),
+	};
+}
+
+// Patch text is shown only when no line has a credential shape.
+const shownDiff = (text) =>
+	text === null || hasCredentialShape(text) ? null : text;
+
+// What the page shows of the fix stage: the outcome, each turn's checks, the
+// patch and the upstream change of the same files, and the stage's cost.
+async function fixView(root, run) {
+	const record = JSON.parse(await optional(root, "fix.json"));
+	const round = (r) => ({
+		kind: r.kind,
+		reason: r.reason ?? r.error,
+		...(r.rule && { rule: r.rule }),
+		...(r.kept_test && { kept_test: r.kept_test }),
+		...(r.nearby && { nearby: r.nearby }),
+		...(r.retake && {
+			retake: { status: r.retake.status, value: r.retake.predicate_value },
+		}),
+	});
+	return {
+		...run.fix,
+		turns: (record?.rounds ?? []).map(round),
+		fixed_build: record?.fixed_build ?? null,
+		patch_text: run.fix.patch ? shownDiff(await optional(root, run.fix.patch)) : null,
+		upstream_text: run.fix.upstream
+			? shownDiff(await optional(root, run.fix.upstream))
+			: null,
+		cost_micro_usd: run.model_calls
+			.filter((c) => c.stage === "fix")
+			.reduce(
+				(sum, c) => sum + (c.cost_micro_usd ?? 0) + (c.booked_micro_usd ?? 0),
+				0,
+			),
 	};
 }
 

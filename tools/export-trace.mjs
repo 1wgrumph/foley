@@ -82,6 +82,19 @@ write("replies.json", {
 			test: readFileSync(join(runDir, run.test.path), "utf8"),
 		}),
 	},
+	// The fix stage as fix.json records it: each turn's checks and, for a kept
+	// patch, its edits, its diff and the upstream change of the same files.
+	...(run.fix && {
+		fix: {
+			...readJson(join(runDir, "fix.json")),
+			...(run.fix.patch && {
+				patch_diff: readFileSync(join(runDir, run.fix.patch), "utf8"),
+			}),
+			...(run.fix.upstream && {
+				upstream_diff: readFileSync(join(runDir, run.fix.upstream), "utf8"),
+			}),
+		},
+	}),
 });
 console.log(
 	`trace written: ${outDir} (${calls.length} calls, ${total("cost_micro_usd")} micro-USD)`,

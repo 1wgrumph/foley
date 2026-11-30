@@ -1,6 +1,6 @@
 // Draft maintainer comment for one run (DES-FOL-R08). Foley has no GitHub write
 // client: the draft is only written to the run folder for a person to review.
-import { rename, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // Untrusted text (issue reports, model output) is shown only inside code spans,
@@ -16,6 +16,47 @@ function code(value) {
 }
 
 const usd = (micro) => `$${(micro / 1_000_000).toFixed(6)}`;
+
+// A fenced block that outruns any backtick run in the text: code, not markup.
+function fenced(text, info) {
+	const longest = Math.max(
+		2,
+		...(text.match(/`+/g) ?? []).map((r) => r.length),
+	);
+	const fence = "`".repeat(longest + 1);
+	return `${fence}${info}\n${text.replace(/\n$/, "")}\n${fence}`;
+}
+
+const stageCost = (run, stage) =>
+	(run.model_calls ?? [])
+		.filter((c) => c.stage === stage)
+		.reduce(
+			(sum, c) => sum + (c.cost_micro_usd ?? 0) + (c.booked_micro_usd ?? 0),
+			0,
+		);
+
+// The fix stage's patch, as Foley checked it, with its diff.
+async function patch(run, runDir) {
+	const f = run.fix;
+	if (!f) return [];
+	if (f.status !== "patch_verified")
+		return ["", "## Patch", `none kept (${code(f.reason ?? f.status)})`];
+	const record = JSON.parse(await readFile(join(runDir, "fix.json"), "utf8"));
+	const nearby = record.rounds.at(-1).nearby.files.length;
+	const retake = f.retake
+		? "replaying the steps on a page built from the patched source no longer shows the failure"
+		: "no page could be built for a replay";
+	return [
+		"",
+		"## Patch",
+		`Checked by Foley, not reviewed by a person: ${code(f.summary)}`,
+		...f.files.map((file) => `- ${code(file)}`),
+		"",
+		`The test passed twice on the bug build with the patch; ${nearby} nearby test ${nearby === 1 ? "file passes" : "files pass"}; ${retake}. ${f.rounds} fix-stage ${f.rounds === 1 ? "turn" : "turns"}, ${code(usd(stageCost(run, "fix")))}.`,
+		"",
+		fenced(await readFile(join(runDir, f.patch), "utf8"), "diff"),
+	];
+}
 
 function step(s) {
 	const parts = [`${s.order}.`, code(s.action), code(s.target)];
@@ -56,6 +97,7 @@ export async function report(run, { runDir }) {
 		run.test
 			? `${code(run.test.path)} (verdict ${code(run.test.verdict)})`
 			: "none",
+		...(await patch(run, runDir)),
 		"",
 		"## Verdict",
 		code(run.verdict ?? "none"),
