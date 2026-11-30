@@ -487,6 +487,7 @@ test("TC-FIX-7/valid-fix", { timeout: 60000 }, async () => {
 		test: { path: "regression.test.mjs", verdict: "verified" },
 		verdict: "proof_verified",
 		cost_micro_usd: 0,
+		error: null,
 		model_calls: [],
 		fix: {
 			status: "patch_verified",
