@@ -885,7 +885,8 @@ test("TC-FIX-8/origin-blocked", { timeout: 240000 }, async () => {
 		);
 		assert.ok(
 			!replay.events.some(
-				(event) => event.type === "action_error" || event.type === "dropped_action",
+				(event) =>
+					event.type === "action_error" || event.type === "dropped_action",
 			),
 			"no step error or dropped action should be recorded",
 		);

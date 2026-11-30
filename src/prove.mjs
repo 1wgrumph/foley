@@ -139,7 +139,7 @@ export function runIsolated(
 			...files,
 		],
 		{
-			env: { PATH: "/usr/bin:/bin" },
+			env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
 			detached: true,
 			stdio: ["ignore", "pipe", "pipe"],
 		},

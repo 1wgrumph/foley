@@ -425,7 +425,14 @@ const samePredicate = (a, b) =>
 		? a.trim() === b.trim()
 		: a === b;
 
-const RETAKE_FAILED = new Set(["action_error", "blocked", "dropped_action"]);
+// A step failed in the retake when its scripted action errored, was dropped,
+// or was blocked as a step (it carries the action). A page request the
+// origin lock refused is recorded without an action and proves nothing
+// about the steps, so it does not fail the retake.
+const isRetakeStepFailure = (event) =>
+	event?.type === "action_error" ||
+	event?.type === "dropped_action" ||
+	(event?.type === "blocked" && event.action !== undefined);
 
 const retakeAvailable = (attempt) =>
 	attempt?.predicate_available !== undefined
@@ -444,10 +451,7 @@ export function retakeEvidenceOk(replay, predicate, fixRetake) {
 	const last = replay?.attempts?.at(-1);
 	if (!last) return false;
 	if (replay.observed !== false || last.observed_before) return false;
-	if (
-		!Array.isArray(replay.events) ||
-		replay.events.some((event) => RETAKE_FAILED.has(event?.type))
-	)
+	if (!Array.isArray(replay.events) || replay.events.some(isRetakeStepFailure))
 		return false;
 	if (!retakeAvailable(last)) return false;
 	if (!samePredicate(last.predicate_value, predicate.expected)) return false;
