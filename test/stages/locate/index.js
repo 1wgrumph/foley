@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { test } from "node:test";
 import {
@@ -106,5 +106,32 @@ test("TC-R05-2", { timeout: 120000 }, async () => {
 			/socket\(AF_INET6?\b/,
 			"Locate opened an Internet socket",
 		);
+	});
+});
+
+test("TC-FIX-8/locate-budget", { timeout: 240000 }, async () => {
+	// A common term matching more than the output budget is an anchor miss,
+	// not a fatal stage error; non-source matches never fill the budget.
+	const { codeAnchors } = await import("../../../src/locate.mjs");
+	await temporary((root) => {
+		const { target } = pinFixture(root);
+		const term = "HugeTermQjwx";
+		const line = `${term} ${"x".repeat(120)}\n`;
+		const bigBody = line.repeat(300_000);
+		writeFileSync(join(target, "huge.md"), bigBody);
+		writeFileSync(join(target, "huge.js"), bigBody);
+		const git = (...args) =>
+			runCommand("git", ["-C", target, ...args]).trim();
+		git("add", "huge.md", "huge.js");
+		git("commit", "-qm", "Add huge common term files");
+		const revision = git("rev-parse", "HEAD");
+		const predicate = {
+			kind: "visible_text",
+			selector: "#status",
+			expected: term,
+			observed: "Ready",
+		};
+		const anchors = codeAnchors({ targetDir: target, targetRevision: revision, predicate, anchors: [] });
+		assert.deepEqual(anchors, []);
 	});
 });

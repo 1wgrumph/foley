@@ -80,3 +80,54 @@ test("TC-R06-4", { timeout: 120000 }, async () => {
 		}),
 	);
 });
+
+test("TC-FIX-8/predicate-availability", { timeout: 120000 }, async () => {
+	// Availability is separate from the value: "unavailable" and null are
+	// kept exactly, and a missing read is available:false, not a string.
+	const { predicateValue } = await import("../../../src/predicate.mjs");
+	const page = (read) => ({
+		locator: () => ({
+			first: () => ({
+				isVisible: async () => read !== "missing",
+				innerText: async () => read,
+			}),
+			count: async () => 0,
+		}),
+		evaluate: async (_fn, _arg) => read,
+	});
+	const visible = {
+		kind: "visible_text",
+		selector: "#status",
+		expected: "Archived",
+		observed: "Not archived",
+	};
+	const unavailableValue = await predicateValue(page("missing"), visible);
+	assert.equal(unavailableValue.available, false);
+	assert.equal(unavailableValue.value, undefined);
+	const shown = await predicateValue(page("unavailable"), {
+		...visible,
+		expected: "unavailable",
+		observed: "Ready",
+	});
+	assert.equal(shown.available, true);
+	assert.equal(shown.value, "unavailable");
+	const canvas = {
+		kind: "canvas_state",
+		source: "appState",
+		path: ["x"],
+		expected: null,
+		observed: 0,
+	};
+	const nullRead = await predicateValue(
+		page({ available: true, value: null }),
+		canvas,
+	);
+	assert.equal(nullRead.available, true);
+	assert.equal(nullRead.value, null);
+	const missingRead = await predicateValue(
+		page({ available: false }),
+		canvas,
+	);
+	assert.equal(missingRead.available, false);
+	assert.equal(missingRead.value, undefined);
+});

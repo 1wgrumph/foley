@@ -519,3 +519,347 @@ test("TC-FIX-7/valid-fix", { timeout: 60000 }, async () => {
 	};
 	assert.equal(validateRun(repaired), true);
 });
+
+test("TC-FIX-8/credential-brief", { timeout: 240000 }, async () => {
+	// Credential-shaped text in the initial excerpts or diff context never
+	// reaches the model, the fix record or the exported trace.
+	const credential = ["ghp_", "A".repeat(24)].join("");
+	const fix = await product("src/fix.mjs", "fix");
+	await temporary((root) =>
+		withEmber(
+			root,
+			[modelReply(rightFix), modelReply(rightFix), modelReply(rightFix)],
+			async ({ server, callEmber }) => {
+				const runDir = join(root, "run");
+				mkdirSync(runDir);
+				const { target, revision } = pinFixture(root);
+				// Credential line next to the edit, so it lands in the excerpt
+				// and in the unified diff's context.
+				const logic = readFileSync(join(target, "logic.mjs"), "utf8");
+				writeFileSync(
+					join(target, "logic.mjs"),
+					`${logic}export const debug = "${credential}";\n`,
+				);
+				const git = (...args) =>
+					execFileSync("git", ["-C", target, ...args], {
+						encoding: "utf8",
+						env: localEnv({
+							GIT_CONFIG_NOSYSTEM: "1",
+							GIT_CONFIG_GLOBAL: "/dev/null",
+							GIT_AUTHOR_NAME: "Fixture",
+							GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+							GIT_COMMITTER_NAME: "Fixture",
+							GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+						}),
+					}).trim();
+				git("add", "logic.mjs");
+				git("commit", "-qm", "Add credential-shaped debug line");
+				const current = git("rev-parse", "HEAD");
+				const fixed = pinFixture(root, "app-fixed");
+				await fix(
+					{
+						steps: archive.steps,
+						predicate: archive.predicate,
+						anchors: [],
+						test: proofCode,
+						bugOutput,
+					},
+					{
+						runDir,
+						targetDir: target,
+						targetRevision: current,
+						fixedTargetDir: fixed.target,
+						fixedBuild: { exitCode: 0 },
+						runner: "node-test",
+						callEmber,
+						caseId: "fix-test",
+						caseBudget: 100000,
+						timeoutMs: 15000,
+						memoryMiB: 64,
+						pageBuild: { pageDir: target },
+					},
+				);
+				const sent = server.requests.map((r) =>
+					r.body.messages.map((m) => m.content).join("\n"),
+				);
+				assert.ok(
+					sent.every((text) => !text.includes(credential)),
+					"Credential-shaped excerpt reached a model request",
+				);
+				assert.ok(
+					!readFileSync(join(runDir, "fix.json"), "utf8").includes(credential),
+					"Credential-shaped text reached fix.json",
+				);
+				for (const name of ["fix/patch.diff", "fix/upstream.diff"])
+					if (existsSync(join(runDir, name)))
+				assert.ok(
+					!readFileSync(join(runDir, name), "utf8").includes(credential),
+					`Credential-shaped text reached ${name}`,
+				);
+			},
+		),
+	);
+});
+
+test("TC-FIX-8/retake-sandbox", { timeout: 240000 }, async () => {
+	// With the Chromium sandbox unavailable, the retake is refused as
+	// retake_unconfined instead of running patched code unsandboxed.
+	process.env.FOLEY_DISABLE_CHROMIUM_SANDBOX = "1";
+	try {
+		await fixScenario(
+			[modelReply(rightFix), modelReply(rightFix), modelReply(rightFix)],
+			(result) => {
+				assert.equal(result.status, "patch_rejected");
+				assert.equal(result.reason, "retake_unconfined");
+				assert.equal(result.rounds.at(-1).retake.status, "unconfined");
+			},
+		);
+	} finally {
+		delete process.env.FOLEY_DISABLE_CHROMIUM_SANDBOX;
+	}
+});
+
+test("TC-FIX-8/root-vite", { timeout: 60000 }, async () => {
+	// A root-level Vite app gets a retake build, not retake_unavailable.
+	const { pageBuildOf } = await import("../../../src/run.mjs");
+	await temporary((root) => {
+		const target = join(root, "root-vite");
+		mkdirSync(join(target, "node_modules", "vite"), { recursive: true });
+		mkdirSync(join(target, "src"), { recursive: true });
+		writeFileSync(join(target, "index.html"), "<!doctype html><html></html>\n");
+		writeFileSync(join(target, "src", "app.js"), "export const x = 1;\n");
+		const build = pageBuildOf({ target });
+		assert.equal(build?.appDir, ".");
+		assert.equal(build?.pageDir, target);
+		// A nested Vite app still names its folder; a static app stays static.
+		const nested = join(root, "nested-vite");
+		mkdirSync(join(nested, "node_modules", "vite"), { recursive: true });
+		mkdirSync(join(nested, "excalidraw-app"), { recursive: true });
+		writeFileSync(
+			join(nested, "excalidraw-app", "index.html"),
+			"<!doctype html><html></html>\n",
+		);
+		assert.equal(
+			pageBuildOf({ target: nested })?.appDir,
+			"excalidraw-app",
+		);
+		const staticApp = join(root, "static-app");
+		mkdirSync(staticApp, { recursive: true });
+		writeFileSync(
+			join(staticApp, "index.html"),
+			"<!doctype html><html></html>\n",
+		);
+		const staticBuild = pageBuildOf({ target: staticApp });
+		assert.equal(staticBuild?.pageDir, staticApp);
+		assert.equal(staticBuild?.appDir, undefined);
+	});
+});
+
+test("TC-FIX-8/unavailable-value", { timeout: 240000 }, async () => {
+	// An expected string of "unavailable" is not confused with a missing
+	// observation: a missing observation is inconclusive, not failure_gone.
+	const fix = await product("src/fix.mjs", "fix");
+	const predicate = {
+		kind: "visible_text",
+		selector: "#missing",
+		expected: "unavailable",
+		observed: "Ready",
+	};
+	await temporary((root) =>
+		withEmber(root, [modelReply(rightFix)], async ({ callEmber }) => {
+			const runDir = join(root, "run");
+			mkdirSync(runDir);
+			const { target, revision } = pinFixture(root);
+			const fixed = pinFixture(root, "app-fixed");
+			const result = await fix(
+				{
+					steps: archive.steps,
+					predicate,
+					anchors: [],
+					test: proofCode,
+					bugOutput,
+				},
+				{
+					runDir,
+					targetDir: target,
+					targetRevision: revision,
+					fixedTargetDir: fixed.target,
+					fixedBuild: { exitCode: 0 },
+					runner: "node-test",
+					callEmber,
+					caseId: "fix-test",
+					caseBudget: 100000,
+					timeoutMs: 15000,
+					memoryMiB: 64,
+					pageBuild: { pageDir: target },
+				},
+			);
+			assert.equal(result.status, "patch_rejected");
+			assert.equal(result.rounds.at(-1).retake.status, "inconclusive");
+			assert.equal(result.rounds.at(-1).retake.predicate_available, false);
+		}),
+	);
+});
+
+test("TC-FIX-8/null-preserved", { timeout: 240000 }, async () => {
+	// A legitimate null canvas value is stored exactly, not as "unavailable".
+	const fix = await product("src/fix.mjs", "fix");
+	const predicate = {
+		kind: "canvas_state",
+		source: "appState",
+		path: ["x"],
+		expected: null,
+		observed: 0,
+	};
+	await temporary((root) =>
+		withEmber(root, [modelReply(rightFix)], async ({ callEmber }) => {
+			const runDir = join(root, "run");
+			mkdirSync(runDir);
+			const { target, revision } = pinFixture(root);
+			const page = readFileSync(join(target, "index.html"), "utf8");
+			writeFileSync(
+				join(target, "index.html"),
+				page.replace(
+					"</body>",
+					"<script>window.h = { state: { x: null } };</script></body>",
+				),
+			);
+			const git = (...args) =>
+				execFileSync("git", ["-C", target, ...args], {
+					encoding: "utf8",
+					env: localEnv({
+						GIT_CONFIG_NOSYSTEM: "1",
+						GIT_CONFIG_GLOBAL: "/dev/null",
+						GIT_AUTHOR_NAME: "Fixture",
+						GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+						GIT_COMMITTER_NAME: "Fixture",
+						GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+					}),
+				}).trim();
+			git("add", "index.html");
+			git("commit", "-qm", "Add canvas hook");
+			const current = git("rev-parse", "HEAD");
+			const fixed = pinFixture(root, "app-fixed");
+			const result = await fix(
+				{
+					steps: archive.steps,
+					predicate,
+					anchors: [],
+					test: proofCode,
+					bugOutput,
+				},
+				{
+					runDir,
+					targetDir: target,
+					targetRevision: current,
+					fixedTargetDir: fixed.target,
+					fixedBuild: { exitCode: 0 },
+					runner: "node-test",
+					callEmber,
+					caseId: "fix-test",
+					caseBudget: 100000,
+					timeoutMs: 15000,
+					memoryMiB: 64,
+					pageBuild: { pageDir: target },
+				},
+			);
+			assert.equal(result.status, "patch_verified");
+			assert.equal(result.retake.status, "failure_gone");
+			assert.equal(result.retake.predicate_available, true);
+			assert.equal(result.retake.predicate_value, null);
+			const record = readJson(join(runDir, "fix.json"));
+			assert.equal(record.rounds.at(-1).retake.predicate_value, null);
+			assert.equal(
+				record.rounds.at(-1).retake.predicate_available,
+				true,
+			);
+		}),
+	);
+});
+
+test("TC-FIX-8/web-asset-boundary", { timeout: 60000 }, async () => {
+	// The static retake page is built from tracked public assets only.
+	const { patchedPage } = await import("../../../src/fix.mjs");
+	await temporary(async (root) => {
+		const { target } = pinFixture(root);
+		writeFileSync(join(target, "private.txt"), "SECRET_LOCAL_CONTENT\n");
+		writeFileSync(join(target, "notes.md"), "# private notes\n");
+		const git = (...args) =>
+			execFileSync("git", ["-C", target, ...args], {
+				encoding: "utf8",
+				env: localEnv({
+					GIT_CONFIG_NOSYSTEM: "1",
+					GIT_CONFIG_GLOBAL: "/dev/null",
+					GIT_AUTHOR_NAME: "Fixture",
+					GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+					GIT_COMMITTER_NAME: "Fixture",
+					GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+				}),
+			}).trim();
+		git("add", "notes.md");
+		git("commit", "-qm", "Add tracked notes");
+		const tracked = new Set(
+			git("ls-files").split("\n").filter(Boolean),
+		);
+		const files = new Map([
+			[
+				"logic.mjs",
+				readFileSync(join(target, "logic.mjs"), "utf8").replace(
+					archiveSearch,
+					'return "Archived";',
+				),
+			],
+		]);
+		const dir = join(root, "built");
+		mkdirSync(dir);
+		const { page } = await patchedPage(
+			{
+				targetDir: target,
+				pageBuild: { pageDir: target },
+				tracked,
+			},
+			files,
+			dir,
+		);
+		assert.ok(page, "static page was not built");
+		assert.ok(existsSync(join(page, "index.html")));
+		assert.ok(existsSync(join(page, "logic.mjs")));
+		assert.ok(
+			!existsSync(join(page, "private.txt")),
+			"untracked private file was copied into the retake page",
+		);
+		assert.ok(
+			!existsSync(join(page, "notes.md")),
+			"tracked non-asset file was copied into the retake page",
+		);
+		assert.ok(
+			!existsSync(join(page, "logic.test.mjs")),
+			"test file was copied into the retake page",
+		);
+	});
+});
+
+test("TC-FIX-8/retake-failure-typed", { timeout: 240000 }, async () => {
+	// A browser failure in the retake is a typed patch rejection, not a
+	// thrown stage error: the proof is kept and the report can be written.
+	const previous = process.env.PLAYWRIGHT_BROWSERS_PATH;
+	process.env.PLAYWRIGHT_BROWSERS_PATH = "/nonexistent-foley-browser-path";
+	try {
+		await fixScenario([modelReply(rightFix)], (result, { runDir }) => {
+			assert.equal(result.status, "patch_rejected");
+			assert.match(
+				String(result.rounds.at(-1).retake.status),
+				/failed|unavailable|inconclusive/,
+			);
+			assert.ok(existsSync(join(runDir, "fix.json")));
+			assert.equal(
+				readJson(join(runDir, "fix.json")).status,
+				"patch_rejected",
+			);
+		});
+	} finally {
+		if (previous === undefined)
+			delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+		else process.env.PLAYWRIGHT_BROWSERS_PATH = previous;
+	}
+});

@@ -728,3 +728,71 @@ test("TC-FIX-7/patch-unsupported", settings, async () => {
 		},
 	);
 });
+
+// W5-05: stage results and the run summary must agree in both directions,
+// and the retake evidence rejects failed actions.
+test("TC-FIX-8/patch-unsupported-extra", settings, async () => {
+	const checkCoreProof = await product("src/run-schema.mjs", "checkCoreProof");
+	await scenario(
+		[watchReply, reproReply, proveReply, modelReply(rightFix)],
+		async (ctx) => {
+			assertExit(await ctx.start(ctx.runArgs).done, 0);
+			assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
+			const run = ctx.readRun();
+			assert.equal(run.fix.status, "patch_verified");
+			const changes = {
+				// Stages claim patch_verified but the run has no fix record.
+				stageWithoutFix: ({ drop, update }) => {
+					update("run.json", (record) => {
+						const { fix: _fix, ...rest } = record;
+						return rest;
+					});
+					for (const path of [
+						"fix.json",
+						"fix/patch.diff",
+						"fix/upstream.diff",
+						"fix/retake/retake.webm",
+						"fix/retake/replay.json",
+					])
+						drop(path);
+					for (const path of run.fix.retake.screenshots ?? []) drop(path);
+				},
+				// The retake replay records a failed step the live accept
+				// would have rejected.
+				replayFailedAction: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{ type: "action_error", action: "click", t_s: 1 },
+						],
+					})),
+				replayBlockedAction: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{ type: "blocked", action: "click", reason: "origin", t_s: 1 },
+						],
+					})),
+				replayDroppedAction: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{ type: "dropped_action", action: "evaluate", t_s: 1 },
+						],
+					})),
+			};
+			const accepted = [];
+			for (const [name, change] of Object.entries(changes))
+				if (await variant(ctx, checkCoreProof, name, change))
+					accepted.push(name);
+			assert.deepEqual(
+				accepted,
+				[],
+				"Stage/fix disagreement or failed retake action counted as verified proof",
+			);
+		},
+	);
+});
