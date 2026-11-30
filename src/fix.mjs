@@ -445,6 +445,10 @@ export async function patchedPage(ctx, files, dir) {
 	mkdirSync(page);
 	const { pageDir, appDir } = ctx.pageBuild;
 	if (servesSource(ctx, files)) {
+		// A checkout static page must provably come from the target; a
+		// build-output page is already the built assets.
+		const sameDir =
+			realpathSync(pageDir) === realpathSync(ctx.targetDir);
 		cpSync(pageDir, page, {
 			recursive: true,
 			filter: (src) => {
@@ -467,7 +471,8 @@ export async function patchedPage(ctx, files, dir) {
 						return false;
 					return true;
 				}
-				return ctx.tracked.has(rel) && isPublicAsset(rel);
+				if (!isPublicAsset(rel)) return false;
+				return !sameDir || ctx.tracked.has(rel);
 			},
 		});
 		layer(page, files);

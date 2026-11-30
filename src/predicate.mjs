@@ -63,10 +63,8 @@ const VALUES = {
 		if (!(await element.isVisible().catch(() => false)))
 			return { available: false };
 		// biome-ignore lint/performance/useDomNodeTextContent: Playwright locator; innerText is the rendered visible text
-		return {
-			available: true,
-			value: (await element.innerText()).trim().slice(0, 200),
-		};
+		const text = (await element.innerText()).trim().slice(0, 200);
+		return { available: true, value: text };
 	},
 	async element_count(page, { selector }) {
 		return { available: true, value: await page.locator(selector).count() };

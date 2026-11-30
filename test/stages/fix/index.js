@@ -532,7 +532,7 @@ test("TC-FIX-8/credential-brief", { timeout: 240000 }, async () => {
 			async ({ server, callEmber }) => {
 				const runDir = join(root, "run");
 				mkdirSync(runDir);
-				const { target, revision } = pinFixture(root);
+				const { target } = pinFixture(root);
 				// Credential line next to the edit, so it lands in the excerpt
 				// and in the unified diff's context.
 				const logic = readFileSync(join(target, "logic.mjs"), "utf8");
@@ -715,7 +715,7 @@ test("TC-FIX-8/null-preserved", { timeout: 240000 }, async () => {
 		withEmber(root, [modelReply(rightFix)], async ({ callEmber }) => {
 			const runDir = join(root, "run");
 			mkdirSync(runDir);
-			const { target, revision } = pinFixture(root);
+			const { target } = pinFixture(root);
 			const page = readFileSync(join(target, "index.html"), "utf8");
 			writeFileSync(
 				join(target, "index.html"),
@@ -842,14 +842,13 @@ test("TC-FIX-8/web-asset-boundary", { timeout: 60000 }, async () => {
 test("TC-FIX-8/retake-failure-typed", { timeout: 240000 }, async () => {
 	// A browser failure in the retake is a typed patch rejection, not a
 	// thrown stage error: the proof is kept and the report can be written.
-	const previous = process.env.PLAYWRIGHT_BROWSERS_PATH;
-	process.env.PLAYWRIGHT_BROWSERS_PATH = "/nonexistent-foley-browser-path";
+	process.env.FOLEY_FORCE_BROWSER_FAIL = "1";
 	try {
 		await fixScenario([modelReply(rightFix)], (result, { runDir }) => {
 			assert.equal(result.status, "patch_rejected");
 			assert.match(
 				String(result.rounds.at(-1).retake.status),
-				/failed|unavailable|inconclusive/,
+				/failed/,
 			);
 			assert.ok(existsSync(join(runDir, "fix.json")));
 			assert.equal(
@@ -858,8 +857,6 @@ test("TC-FIX-8/retake-failure-typed", { timeout: 240000 }, async () => {
 			);
 		});
 	} finally {
-		if (previous === undefined)
-			delete process.env.PLAYWRIGHT_BROWSERS_PATH;
-		else process.env.PLAYWRIGHT_BROWSERS_PATH = previous;
+		delete process.env.FOLEY_FORCE_BROWSER_FAIL;
 	}
 });
