@@ -626,6 +626,9 @@ export async function repro(
 		error.code = "retake_unconfined";
 		throw error;
 	}
+	// Test-only browser failure: exercises the retake's typed rejection.
+	if (process.env.FOLEY_FORCE_BROWSER_FAIL === "1")
+		throw new Error("forced browser failure for test: browser launch failed");
 	const browser = await chromium.launch({
 		...(sandboxed && { chromiumSandbox: true }),
 		args: ["--disable-background-networking"],
