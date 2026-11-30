@@ -82,6 +82,15 @@ async function record(origin) {
 	return recording;
 }
 
+// The fix stage's outcome, its retake and the kept patch.
+function printFix(runDir) {
+	const fix = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).fix;
+	console.log(
+		`fix: ${fix?.status} after ${fix?.rounds} turns; retake ${fix?.retake?.status} at out/demo-offline/out/runs/1/${fix?.retake?.video}`,
+	);
+	console.log(readFileSync(join(runDir, "fix", "patch.diff"), "utf8"));
+}
+
 const cli = join(repo, "bin", "foley.mjs");
 const guard = ["--import", fixture("stages", "loopback-only.mjs")];
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: one linear demonstration script
@@ -127,13 +136,7 @@ await withApps(root, ({ bug }) =>
 			.done;
 		process.stdout.write(spend.stdout + spend.stderr);
 		const runDir = join(root, "out", "runs", "1");
-		const outcome = JSON.parse(
-			readFileSync(join(runDir, "run.json"), "utf8"),
-		).fix;
-		console.log(
-			`fix: ${outcome?.status} after ${outcome?.rounds} turns; retake ${outcome?.retake?.status} at out/demo-offline/out/runs/1/${outcome?.retake?.video}`,
-		);
-		console.log(readFileSync(join(runDir, "fix", "patch.diff"), "utf8"));
+		printFix(runDir);
 		const page = join(runDir, "replay.html");
 		await withBrowser(async (browser) => {
 			const view = await openStatic(browser, page);

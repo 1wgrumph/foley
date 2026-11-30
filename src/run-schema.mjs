@@ -409,10 +409,12 @@ function verifiedSemantics(manifest, run, replay, proof, test) {
 	);
 }
 
-// A verified patch: the run kept a test, and the accepted round's own records
-// show the kept test passing twice on the bug build with the patch, the nearby
-// tests passing, and a retake where the failure is gone (or no page to build).
-function verifiedPatch(run, fix) {
+// True unless the run claims a verified patch that its records do not show:
+// a kept test, and an accepted round with the kept test passing twice on the
+// bug build with the patch, the nearby tests passing, and a retake where the
+// failure is gone (or no page to build one from).
+function supportedPatch(run, fix) {
+	if (run.fix?.status !== "patch_verified") return true;
 	const round = fix?.rounds?.at(-1);
 	const retake = round?.retake?.status;
 	return (
@@ -498,8 +500,7 @@ export async function checkCoreProof(runDir) {
 		entries.every(([path, digest]) => traced.get(path) === digest) &&
 		JSON.stringify(listed) === JSON.stringify(required);
 	if (!exact) return { status: "incomplete" };
-	if (run.fix?.status === "patch_verified" && !verifiedPatch(run, fixRecord))
-		return { status: "patch_unsupported" };
+	if (!supportedPatch(run, fixRecord)) return { status: "patch_unsupported" };
 	const identity =
 		run?.issue_url === proof.issue_url &&
 		run?.target_revision === proof.target_revision &&

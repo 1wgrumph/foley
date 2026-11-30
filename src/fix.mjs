@@ -151,6 +151,23 @@ const RULES = {
 	tools_used: "no grep or read turns are left; reply with the edits",
 };
 
+// Applies one edit to the files patched so far, or returns the rule it breaks.
+function applyEdit(e, root, tracked, files) {
+	if (typeof e.file !== "string" || typeof e.replace !== "string")
+		return "malformed_patch";
+	if (!text(e.search, EDIT_CHARS) || e.replace.length > EDIT_CHARS)
+		return "too_large";
+	if (e.search === e.replace) return "no_change";
+	const checked = checkFile(root, tracked, e.file);
+	if (checked.rule) return checked.rule;
+	const before = files.get(e.file) ?? readFileSync(join(root, e.file), "utf8");
+	if (before.split(e.search).length !== 2) return "search_not_unique";
+	files.set(
+		e.file,
+		before.replace(e.search, () => e.replace),
+	);
+}
+
 /**
  * Checks one patch reply against the target. Returns {files: Map(path ->
  * patched text), edits, summary} or {rule, edit} naming the first broken rule
@@ -172,22 +189,8 @@ export function checkPatch(output, root, tracked = trackedFiles(root)) {
 		return { rule: "too_large" };
 	const files = new Map();
 	for (const [index, e] of edits.entries()) {
-		const edit = index + 1;
-		if (typeof e.file !== "string" || typeof e.replace !== "string")
-			return { rule: "malformed_patch", edit };
-		if (!text(e.search, EDIT_CHARS) || e.replace.length > EDIT_CHARS)
-			return { rule: "too_large", edit };
-		if (e.search === e.replace) return { rule: "no_change", edit };
-		const checked = checkFile(root, tracked, e.file);
-		if (checked.rule) return { rule: checked.rule, edit };
-		const before =
-			files.get(e.file) ?? readFileSync(join(root, e.file), "utf8");
-		if (before.split(e.search).length !== 2)
-			return { rule: "search_not_unique", edit };
-		files.set(
-			e.file,
-			before.replace(e.search, () => e.replace),
-		);
+		const rule = applyEdit(e, root, tracked, files);
+		if (rule) return { rule, edit: index + 1 };
 	}
 	const kept = edits.map(({ file, search, replace }) => ({
 		file,
@@ -556,6 +559,60 @@ const feedback = (round) =>
 		...(round.output && { output: round.output }),
 	});
 
+// One reply: a grep or read is answered while turns are left; anything else
+// is a patch round, checked and, when valid, verified. Returns the round
+// record, the checked patch and the message to send back.
+async function answer(ctx, output, state) {
+	if (toolCall(output) && state.tools < MAX_TOOL_CALLS) {
+		state.tools++;
+		const result = runTool(output, ctx.targetDir, ctx.tracked);
+		const round = {
+			kind: output.grep === undefined ? "read" : "grep",
+			...(result.error && { error: result.error }),
+		};
+		return { round, back: JSON.stringify({ tool_result: result }) };
+	}
+	state.patches++;
+	const patch = toolCall(output)
+		? { rule: "tools_used" }
+		: checkPatch(output, ctx.targetDir, ctx.tracked);
+	const round = patch.rule
+		? {
+				kind: "patch",
+				reason: "invalid_patch",
+				rule: patch.rule,
+				...(patch.edit && { edit: patch.edit }),
+			}
+		: await verify(ctx, patch);
+	return { round, patch, back: feedback(round) };
+}
+
+// The turn loop: at most MAX_PATCHES patch rounds and MAX_TOOL_CALLS grep or
+// read turns, each rejection fed back. Stops at an accepted patch or a failed
+// model call.
+async function turns(ctx, call, messages) {
+	const rounds = [];
+	const state = { patches: 0, tools: 0 };
+	while (state.patches < MAX_PATCHES) {
+		const reply = await call(messages);
+		if (reply?.status === "malformed_output") {
+			state.patches++;
+			rounds.push({ kind: "patch", reason: "malformed_output" });
+			messages.push({
+				role: "user",
+				content: `Reply with one JSON object only: ${RULES.malformed_patch}.`,
+			});
+			continue;
+		}
+		if (reply?.status !== "ok") return { rounds, stop: String(reply?.status) };
+		const { round, patch, back } = await answer(ctx, reply.output, state);
+		rounds.push(round);
+		if (round.reason === "accepted") return { rounds, patch };
+		messages.push(...reask(reply.output, back));
+	}
+	return { rounds };
+}
+
 /**
  * The fix stage. Inputs: the reproducing steps, the predicate, locate's
  * anchors, the kept test's code and its failing bug-build output. Writes
@@ -615,70 +672,29 @@ export async function fix(
 			reportTitle,
 			targetRevision,
 		});
-		const messages = [
-			{ role: "system", content: SYSTEM },
-			{ role: "user", content: first.content },
-		];
-		const rounds = [];
-		let patches = 0;
-		let tools = 0;
-		let stop;
-		while (patches < MAX_PATCHES) {
-			const reply = await callEmber({
+		const call = (messages) =>
+			callEmber({
 				messages,
 				max_output_tokens: OUTPUT_TOKENS,
 				reasoning_effort: REASONING,
 				caseId,
 				caseBudget,
 			});
-			if (reply?.status === "malformed_output") {
-				patches++;
-				rounds.push({ kind: "patch", reason: "malformed_output" });
-				messages.push({
-					role: "user",
-					content: `Reply with one JSON object only: ${RULES.malformed_patch}.`,
-				});
-				continue;
-			}
-			if (reply?.status !== "ok") {
-				stop = String(reply?.status);
-				break;
-			}
-			const output = reply.output;
-			if (toolCall(output) && tools < MAX_TOOL_CALLS) {
-				tools++;
-				const result = runTool(output, root, ctx.tracked);
-				rounds.push({
-					kind: output.grep === undefined ? "read" : "grep",
-					...(result.error && { error: result.error }),
-				});
-				messages.push(
-					...reask(output, JSON.stringify({ tool_result: result })),
-				);
-				continue;
-			}
-			patches++;
-			const patch = toolCall(output)
-				? { rule: "tools_used" }
-				: checkPatch(output, root, ctx.tracked);
-			const round = patch.rule
-				? { kind: "patch", reason: "invalid_patch", rule: patch.rule }
-				: await verify(ctx, patch);
-			if (patch.edit) round.edit = patch.edit;
-			rounds.push(round);
-			if (round.reason === "accepted")
-				return finish({
-					status: "patch_verified",
-					summary: patch.summary,
-					edits: patch.edits,
-					code_anchors: first.anchors,
-					...(await keep(ctx, patch)),
-					fixed_build: fixedBuild,
-					retake: round.retake,
-					rounds,
-				});
-			messages.push(...reask(output, feedback(round)));
-		}
+		const { rounds, patch, stop } = await turns(ctx, call, [
+			{ role: "system", content: SYSTEM },
+			{ role: "user", content: first.content },
+		]);
+		if (patch)
+			return finish({
+				status: "patch_verified",
+				summary: patch.summary,
+				edits: patch.edits,
+				code_anchors: first.anchors,
+				...(await keep(ctx, patch)),
+				fixed_build: fixedBuild,
+				retake: rounds.at(-1).retake,
+				rounds,
+			});
 		await rm(join(runDir, "fix"), { recursive: true, force: true });
 		return finish({
 			status: "patch_rejected",

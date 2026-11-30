@@ -101,6 +101,17 @@ async function censusRows(root, document, run, inline) {
 	return result;
 }
 
+// The run's media: the recording, the retake, the frames and the screenshots.
+const mediaPaths = (run) =>
+	new Set(
+		[
+			run.recording,
+			run.fix?.retake?.video,
+			...(run.frames ?? []).map((f) => f.path),
+			...(run.replay?.screenshots ?? []).map((f) => f.path),
+		].filter(Boolean),
+	);
+
 // Run folders may also come from disk, so the display boundary checks again.
 
 export async function snapshot(root, inline) {
@@ -121,14 +132,7 @@ export async function snapshot(root, inline) {
 		run.test?.path ? optional(root, run.test.path) : null,
 	]);
 	const assets = Object.create(null);
-	const frames = run.frames ?? [];
-	const paths = [
-		run.recording,
-		run.fix?.retake?.video,
-		...frames.map((f) => f.path),
-		...(run.replay?.screenshots ?? []).map((f) => f.path),
-	];
-	for (const name of new Set(paths.filter(Boolean))) {
+	for (const name of mediaPaths(run)) {
 		if (!insideRun(name)) throw new Error("Invalid media path");
 		const type = mediaType(name);
 		if (!type) throw new Error("Unsupported media type");
@@ -142,7 +146,6 @@ export async function snapshot(root, inline) {
 		}
 	}
 	const reproduction = JSON.parse(replay);
-	const fix = run.fix ? await fixView(root, run) : null;
 	const report = JSON.parse(proof);
 	const exits = (row) => ({
 		reason: row.reason,
@@ -159,7 +162,7 @@ export async function snapshot(root, inline) {
 			rerun_without_ember:
 				report.rerun_without_ember && exits(report.rerun_without_ember),
 		},
-		fix,
+		fix: run.fix ? await fixView(root, run) : null,
 		observed: reproduction?.observed,
 		reproStatus: reproduction?.status,
 		candidates: await censusRows(root, JSON.parse(census), run, inline),
