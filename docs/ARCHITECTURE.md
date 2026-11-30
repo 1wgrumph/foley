@@ -23,7 +23,8 @@ implements it. Paths are relative to the repository root.
 | `src/backlog.mjs` | Runs a dated census one issue at a time and resumes after interruption |
 | `src/eval.mjs`, `src/score.mjs` | Held-out evaluation and its scores |
 | `src/run-schema.mjs` | Schemas for steps and run documents, the spend summary and the core-proof check |
-| `src/text-safety.mjs` | One policy for model text: the credential-shape check used at the input and display boundaries, the re-ask builder shared by watch and repro, and the refused-call match shared by prove and the core-proof check |
+| `src/text-safety.mjs` | One policy for model text: the credential-shape check used at the input and display boundaries, the re-ask builder shared by watch, repro and fix, and the refused-call match shared by prove and the core-proof check |
+| `src/target-profile.mjs` | The Excalidraw target profile that census and evaluation runs share with pair runs: the manifest's app and test notes, the refused state-setting test calls, and the test memory limit |
 | `src/live.mjs` | Read-only loopback server for `foley run --live` |
 | `ui/` | Replay page source. `ui/build.mjs` writes `ui/dist/replay.html`; `ui/render.mjs` fills it per run. `ui/census.mjs` renders the census index page |
 | `tools/census-page.mjs`, `tools/export-trace.mjs` | Write the census index from a rows file, and the publishable trace of one run from its own call records |
@@ -90,7 +91,7 @@ demo writes the same files to `out/demo-offline/out/runs/1/`.
 | `fix/upstream.diff` | `src/fix.mjs` | With a fixed build: the fixed build's change to the same files (for a pair, the upstream fix commit) |
 | `fix/retake/` | `src/fix.mjs`, `src/repro.mjs` | The retake on the patched page: `replay.json`, `screenshots/` and `retake.webm` |
 | `fixed-check/` | `src/run.mjs` | Pair runs only: the reproducing actions replayed on the fixed build, with no model call |
-| `comment.md` | `src/report.mjs` | Draft comment: steps, anchors, test, verdict, cost |
+| `comment.md` | `src/report.mjs` | Draft comment: steps, anchors, test, patch, verdict, cost |
 | `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost. `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |
 | `replay.html` | `src/run.mjs`, `ui/render.mjs` | Self-contained replay page |
 | `artifact-trace.jsonl` | `src/run.mjs` | SHA-256 of each artifact |
@@ -121,9 +122,10 @@ Recordings, model output and model-written test code are untrusted.
 | API key | Read from `MODEL_API_KEY` by `src/ember.mjs` only. Not logged, traced or passed to a child process | `src/ember.mjs`, `src/locate.mjs` (`childEnv`) |
 | Network | Only `src/ember.mjs` opens a connection, to one fixed host and model. Test mode accepts only literal loopback addresses | `src/ember.mjs` |
 | Recording | Type, size, duration and content checked before any copy or request | `src/watch.mjs`, `src/run.mjs` |
-| Model reply | Must be a JSON object that passes its schema. A whole repro turn is checked before any action runs. No string with a credential shape is kept, shown or sent back, and a re-ask names the broken rule without quoting the rejected value | `src/run-schema.mjs`, `src/repro.mjs`, `src/watch.mjs`, `src/text-safety.mjs` |
+| Model reply | Must be a JSON object that passes its schema. A whole repro turn is checked before any action runs. No string with a credential shape is kept, shown or sent back, and a re-ask names the broken rule without quoting the rejected value | `src/run-schema.mjs`, `src/repro.mjs`, `src/watch.mjs`, `src/fix.mjs`, `src/text-safety.mjs` |
 | Browser | One exact local origin; other origins, file URLs and downloads blocked and recorded | `src/repro.mjs` |
 | Model-written test | Runs only in the sandbox, with no network and an empty environment. A test that uses a state-setting call the target's configuration refuses is not run | `tools/isolate.sh`, `src/prove.mjs` |
+| Model-written patch | Edits name tracked source files inside the target and are applied only in the sandbox overlay; the target checkout is never written. The patched page build runs in the sandbox, and the retake runs the patched code only in Chromium under the origin lock | `src/fix.mjs`, `tools/isolate.sh`, `src/repro.mjs` |
 | Command-line paths | Must stay inside the working directory | `src/run.mjs` (`insideCwd`) |
 | Replay page | Reads only its run folder. Run data is rendered as text. The live server is loopback and read-only | `ui/render.mjs`, `src/live.mjs` |
 | Publication | No keys, home paths, `out/` files (which include `out/prompts/`), inline media in a JSON trace, or media without provenance | `tools/check-public.mjs` |

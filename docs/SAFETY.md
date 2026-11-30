@@ -201,11 +201,12 @@ Foley grants itself no right to republish them.
 | Accept a path outside the working directory (`outside_working_tree`) | `src/run.mjs` |
 | Start while another run holds the lock (`run_active`) | `src/run.mjs` |
 | Resume an issue with a different recording, revision, runner or fixture mode (`resume_mismatch`) | `bin/foley.mjs`, `src/backlog.mjs` |
-| Keep, show or send back to the model any model text that looks like a credential, or quote a rejected value in a re-ask (`malformed_output`) | `src/run-schema.mjs`, `src/watch.mjs`, `src/repro.mjs`, `src/text-safety.mjs` |
+| Keep, show or send back to the model any model text that looks like a credential, or quote a rejected value in a re-ask (`malformed_output`) | `src/run-schema.mjs`, `src/watch.mjs`, `src/repro.mjs`, `src/fix.mjs`, `src/text-safety.mjs` |
 | Run a generated test that uses a refused state-setting call (`seeds_state`) | `src/prove.mjs` |
 | Count a reproduction that the fixed build also shows (`fixed_build_conflict`) | `src/run.mjs`, `src/run-schema.mjs` |
 | Make a native computer-use call without a case budget | `src/ember.mjs` |
-| Run model-written code outside the sandbox (`refused_isolation`) | `src/prove.mjs` |
+| Run model-written code outside the sandbox (`refused_isolation`) | `src/prove.mjs`, `src/fix.mjs` |
+| Apply a model-written patch to the target checkout, or keep a patch the kept test, the nearby tests or the retake does not support (`patch_rejected`, `patch_unsupported`) | `src/fix.mjs`, `src/run-schema.mjs` |
 | Post anything to GitHub | No write client exists; `src/report.mjs` writes a local file |
 | Serve the live page on anything other than IPv4 loopback, or serve a file outside the run folder | `src/live.mjs` |
 
