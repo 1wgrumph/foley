@@ -446,6 +446,14 @@ async function sameDigest(root, runDir, path, digest) {
 	}
 }
 
+// The reproduction, proof and fix records of a run folder; null when absent.
+const stageRecords = (runDir) =>
+	Promise.all(
+		["replay.json", "proof.json", "fix.json"].map((name) =>
+			readJsonFile(join(runDir, name)).catch(() => null),
+		),
+	);
+
 /**
  * ok only for a complete verified proof: the manifest lists exactly the required
  * inventory, the trace covers exactly that inventory once, every file inside the
@@ -487,11 +495,7 @@ export async function checkCoreProof(runDir) {
 		if (!(await sameDigest(root, runDir, path, digest)))
 			return { status: "digest_mismatch" };
 	}
-	const optionalJson = (name) =>
-		readJsonFile(join(runDir, name)).catch(() => null);
-	const [replay, report, fixRecord] = await Promise.all(
-		["replay.json", "proof.json", "fix.json"].map(optionalJson),
-	);
+	const [replay, report, fixRecord] = await stageRecords(runDir);
 	const listed = entries.map(([path]) => path).sort();
 	const required = requiredArtifacts(run, proof.stages, replay);
 	const exact =

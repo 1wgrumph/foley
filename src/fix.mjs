@@ -200,28 +200,31 @@ export function checkPatch(output, root, tracked = trackedFiles(root)) {
 	return { files, edits: kept, summary: output.summary };
 }
 
+// A tracked file that cannot be read as text (a link to a folder) has no lines.
+const readable = (root, file) => {
+	try {
+		return readLines(root, file);
+	} catch {
+		return [];
+	}
+};
+
+// The first source lines of the target that contain a fixed string.
+function grep(pattern, root, tracked) {
+	if (!text(pattern, 200) || /[\r\n]/.test(pattern))
+		return { error: "grep takes one line of at most 200 characters" };
+	const hits = [];
+	for (const file of [...tracked].filter(isSourceFile).sort())
+		for (const [i, line] of readable(root, file).entries())
+			if (line.includes(pattern) && hits.length < GREP_HITS)
+				hits.push({ file, line: i + 1, text: line.trim().slice(0, 200) });
+	return { grep: pattern, hits };
+}
+
 // One grep or read turn. Results are bounded and come only from tracked
 // source files of the target.
 function runTool(output, root, tracked) {
-	if (typeof output.grep === "string") {
-		const pattern = output.grep;
-		if (!text(pattern, 200) || /[\r\n]/.test(pattern))
-			return { error: "grep takes one line of at most 200 characters" };
-		const hits = [];
-		for (const file of [...tracked].filter(isSourceFile).sort()) {
-			if (hits.length >= GREP_HITS) break;
-			let lines;
-			try {
-				lines = readLines(root, file);
-			} catch {
-				continue;
-			}
-			for (const [i, line] of lines.entries())
-				if (line.includes(pattern) && hits.length < GREP_HITS)
-					hits.push({ file, line: i + 1, text: line.trim().slice(0, 200) });
-		}
-		return { grep: pattern, hits };
-	}
+	if (typeof output.grep === "string") return grep(output.grep, root, tracked);
 	const { file, line } = output.read;
 	const checked = checkFile(root, tracked, file);
 	if (checked.rule) return { error: RULES[checked.rule] };
@@ -613,6 +616,26 @@ async function turns(ctx, call, messages) {
 	return { rounds };
 }
 
+// The outcome of the turns: a verified patch with its files, or the reason
+// none was kept (and no fix files are left).
+async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
+	if (patch)
+		return {
+			status: "patch_verified",
+			summary: patch.summary,
+			edits: patch.edits,
+			...(await keep(ctx, patch)),
+			fixed_build: fixedBuild,
+			retake: rounds.at(-1).retake,
+		};
+	await rm(join(ctx.runDir, "fix"), { recursive: true, force: true });
+	const last = rounds.findLast((r) => r.kind === "patch");
+	return {
+		status: "patch_rejected",
+		reason: stop ?? last?.reason ?? "no_patch",
+	};
+}
+
 /**
  * The fix stage. Inputs: the reproducing steps, the predicate, locate's
  * anchors, the kept test's code and its failing bug-build output. Writes
@@ -680,30 +703,14 @@ export async function fix(
 				caseId,
 				caseBudget,
 			});
-		const { rounds, patch, stop } = await turns(ctx, call, [
+		const result = await turns(ctx, call, [
 			{ role: "system", content: SYSTEM },
 			{ role: "user", content: first.content },
 		]);
-		if (patch)
-			return finish({
-				status: "patch_verified",
-				summary: patch.summary,
-				edits: patch.edits,
-				code_anchors: first.anchors,
-				...(await keep(ctx, patch)),
-				fixed_build: fixedBuild,
-				retake: rounds.at(-1).retake,
-				rounds,
-			});
-		await rm(join(runDir, "fix"), { recursive: true, force: true });
 		return finish({
-			status: "patch_rejected",
-			reason:
-				stop ??
-				rounds.findLast((r) => r.kind === "patch")?.reason ??
-				"no_patch",
+			...(await outcome(ctx, result, fixedBuild)),
 			code_anchors: first.anchors,
-			rounds,
+			rounds: result.rounds,
 		});
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
