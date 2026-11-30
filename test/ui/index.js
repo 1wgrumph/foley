@@ -470,12 +470,6 @@ test("TC-FIX-7/retake-poster", { timeout: 240000 }, async () => {
 	// no model calls and a reason-less rejection still renders.
 	const renderReplay = await product("ui/render.mjs", "renderReplay");
 	await temporary(async (runDir) => {
-		const shot = join(runDir, "fix", "retake", "screenshots", "001.png");
-		mkdirSync(join(runDir, "fix", "retake", "screenshots"), { recursive: true });
-		writeFileSync(
-			shot,
-			readFileSync(join(runDir, "screenshots", "step-1.png")),
-		);
 		fixedRun(runDir, {
 			retake: {
 				status: "failure_gone",
@@ -484,6 +478,12 @@ test("TC-FIX-7/retake-poster", { timeout: 240000 }, async () => {
 				screenshots: ["fix/retake/screenshots/001.png"],
 			},
 		});
+		const shot = join(runDir, "fix", "retake", "screenshots", "001.png");
+		mkdirSync(join(runDir, "fix", "retake", "screenshots"), { recursive: true });
+		writeFileSync(
+			shot,
+			readFileSync(join(runDir, "screenshots", "step-1.png")),
+		);
 		await renderReplay(runDir);
 		await withBrowser(async (browser) => {
 			const view = await openStatic(browser, pagePath(runDir));
