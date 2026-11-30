@@ -793,10 +793,7 @@ const readablePredicate = (replay, predicate) =>
 	!replay.observed &&
 	!replay.attempts.some((a) => a.observed_before) &&
 	!replay.attempts.some((a) => a.predicate_value === predicate?.expected) &&
-	replay.attempts.some(
-		(a) =>
-			a.predicate_value !== undefined && a.predicate_value !== "unavailable",
-	);
+	replay.attempts.some((a) => a.predicate_available === true);
 
 function reproductionFeedback(run, replay) {
 	const last = replay.events.findLast((e) => e.observation)?.observation;
@@ -815,7 +812,10 @@ function reproductionFeedback(run, replay) {
 			predicate_held_before: replay.attempts.some((a) => a.observed_before),
 			attempts: replay.attempts.map((a) => ({
 				observed: a.observed,
-				predicate_value_after: a.predicate_value,
+				predicate_available: a.predicate_available,
+				...(a.predicate_available && {
+					predicate_value_after: a.predicate_value,
+				}),
 				model_verdict: a.model_verdict,
 				actions: a.actions,
 			})),
@@ -856,12 +856,17 @@ async function checkedOnFixed(ctx, replay) {
 
 // The bug page a retake starts from: a pair's built page, whose app folder
 // (the page is <app>/build) the target's own Vite can rebuild, a target that
-// is itself a static page, or the app folder a non-pair Vite target keeps
-// (for example excalidraw-app with no root index.html).
-function pageBuildOf(o) {
+// is itself a static page, a root-level Vite app, or the app folder a
+// non-pair Vite target keeps (for example excalidraw-app with no root
+// index.html).
+export function pageBuildOf(o) {
 	if (!o.pageDirs) {
-		if (existsSync(join(o.target, "index.html"))) return { pageDir: o.target };
-		if (!existsSync(join(o.target, "node_modules", "vite"))) return null;
+		const vite = existsSync(join(o.target, "node_modules", "vite"));
+		if (existsSync(join(o.target, "index.html")))
+			return vite
+				? { pageDir: o.target, appDir: "." }
+				: { pageDir: o.target };
+		if (!vite) return null;
 		let names;
 		try {
 			names = readdirSync(o.target, { withFileTypes: true })
@@ -880,7 +885,7 @@ function pageBuildOf(o) {
 	const vite = existsSync(join(o.target, "node_modules", "vite"));
 	return {
 		pageDir: o.pageDirs[0],
-		...(app !== "." && vite && { appDir: app }),
+		...(vite && { appDir: app }),
 	};
 }
 

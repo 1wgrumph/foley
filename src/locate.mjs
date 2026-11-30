@@ -192,7 +192,26 @@ function codeTerms(p) {
 	return [...terms];
 }
 
+// Source extensions a search may return; the search is restricted to them
+// at the source so non-source matches never fill the output budget.
+const SOURCE_PATHSPECS = [
+	"*.js",
+	"*.mjs",
+	"*.cjs",
+	"*.jsx",
+	"*.ts",
+	"*.tsx",
+	"*.mts",
+	"*.cts",
+	"*.css",
+	"*.scss",
+	"*.html",
+	"*.vue",
+	"*.svelte",
+];
+
 // Lines of tracked source files at the pinned commit that contain a term.
+// An exhausted budget is an anchor miss, never a fatal stage error.
 function grepSource(targetDir, commit, terms) {
 	let output = "";
 	try {
@@ -207,9 +226,12 @@ function grepSource(targetDir, commit, terms) {
 			...terms.flatMap((t) => ["-e", t]),
 			commit,
 			"--",
+			...SOURCE_PATHSPECS,
 		);
 	} catch (error) {
-		if (error.status !== 1) throw error; // 1: no line matched
+		if (error.status === 1) return []; // 1: no line matched
+		if (error.code === "ENOBUFS" || error.code === "ETIMEDOUT") return [];
+		throw error;
 	}
 	const prefix = `${commit}:`;
 	return output.split("\n").flatMap((row) => {

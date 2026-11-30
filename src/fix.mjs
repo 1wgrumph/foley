@@ -26,7 +26,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { codeAnchors, isSourceFile } from "./locate.mjs";
 import { isolationAvailable, runIsolated, serveBuild } from "./prove.mjs";
 import { repro } from "./repro.mjs";
-import { insideRun } from "./run-schema.mjs";
+import { insideRun, retakeEvidenceOk } from "./run-schema.mjs";
 import { hasCredentialShape, reask } from "./text-safety.mjs";
 
 const TEST_FILE = "regression.test.mjs";
@@ -426,10 +426,21 @@ const servesSource = (ctx, files) => {
 	});
 };
 
-// Builds the page the retake replays: a copy of the bug page with the patch
-// applied when the page serves the source files as they are, otherwise the
-// target's own Vite build of the app folder in the sandbox.
-async function patchedPage(ctx, files, dir) {
+// Files a static page may serve: tracked web assets only, never a private
+// local file, a note, a test or a hidden path.
+const WEB_ASSET =
+	/\.(?:html|css|scss|js|mjs|cjs|jsx|tsx|ts|json|svg|png|jpe?g|gif|webp|ico|woff2?|ttf|eot|wasm)$/;
+const isPublicAsset = (file) =>
+	WEB_ASSET.test(file) &&
+	!file.split("/").some((part) => part.startsWith(".")) &&
+	!/\.(?:test|spec)\.[^/]+$/.test(file) &&
+	!file.includes("node_modules/") &&
+	!file.includes(".git/");
+
+// Builds the page the retake replays: tracked public assets of the bug page
+// with the patch applied when the page serves the source files as they are,
+// otherwise the target's own Vite build of the app folder in the sandbox.
+export async function patchedPage(ctx, files, dir) {
 	const page = join(dir, "page");
 	mkdirSync(page);
 	const { pageDir, appDir } = ctx.pageBuild;
@@ -437,13 +448,26 @@ async function patchedPage(ctx, files, dir) {
 		cpSync(pageDir, page, {
 			recursive: true,
 			filter: (src) => {
-				const rel = relative(pageDir, src).split("/");
-				if (rel.includes(".git") || rel.includes("node_modules")) return false;
+				const rel = relative(pageDir, src).split("/").join("/");
+				if (rel === "") return true;
+				let stat;
 				try {
-					return !lstatSync(src).isSymbolicLink();
+					stat = lstatSync(src);
 				} catch {
 					return false;
 				}
+				if (stat.isSymbolicLink()) return false;
+				const parts = rel.split("/");
+				if (stat.isDirectory()) {
+					if (
+						parts.includes(".git") ||
+						parts.includes("node_modules") ||
+						parts.some((part) => part.startsWith("."))
+					)
+						return false;
+					return true;
+				}
+				return ctx.tracked.has(rel) && isPublicAsset(rel);
 			},
 		});
 		layer(page, files);
@@ -463,57 +487,67 @@ async function patchedPage(ctx, files, dir) {
 	return { page };
 }
 
-const sameValue = (a, b) =>
-	typeof a === "string" && typeof b === "string"
-		? a.trim() === b.trim()
-		: a === b;
+const retakeOutput = (error) => {
+	const message = String(error?.message ?? error);
+	return hasCredentialShape(message) ? withheld : tail(message);
+};
 
 // The retake: the reproducing steps, scripted, on the patched page, with the
 // same page check and a video. The failure must not show, and the page must
-// show the expected value: a page that shows neither proves nothing.
+// show the expected value: a page that shows neither proves nothing. Build,
+// browser, navigation and video failures are typed patch rejections, never
+// thrown stage errors, so a verified proof survives a broken retake.
 async function retake(ctx, files, dir) {
-	const built = await patchedPage(ctx, files, dir);
-	if (!built.page)
-		return built.output === undefined
-			? { status: "unavailable" }
-			: { status: "page_build_failed", output: tail(built.output) };
-	const retakeDir = join(ctx.runDir, RETAKE_DIR);
-	await mkdir(retakeDir, { recursive: true });
-	const server = await serveBuild(built.page);
-	let replay;
+	let server;
 	try {
-		replay = await repro(ctx.steps, ctx.predicate, server.origin, {
+		const built = await patchedPage(ctx, files, dir);
+		if (!built.page)
+			return built.output === undefined
+				? { status: "unavailable" }
+				: { status: "page_build_failed", output: tail(built.output) };
+		const retakeDir = join(ctx.runDir, RETAKE_DIR);
+		await mkdir(retakeDir, { recursive: true });
+		server = await serveBuild(built.page);
+		const replay = await repro(ctx.steps, ctx.predicate, server.origin, {
 			runDir: retakeDir,
 			scripted: true,
 			video: RETAKE_VIDEO,
+			sandboxed: true,
 		});
-	} finally {
-		await server.close();
-	}
-	const last = replay.attempts.at(-1);
-	const raw = last?.predicate_value;
-	const credential = typeof raw === "string" && hasCredentialShape(raw);
-	const value = credential ? "unavailable" : (raw ?? "unavailable");
-	const stepFailed = replay.events.some((event) =>
-		["action_error", "blocked", "dropped_action"].includes(event.type),
-	);
-	const shows = replay.observed || last?.observed_before;
-	const status = shows
-		? "shows_failure"
-		: // A failed step or a withheld value proves nothing, even when the
-			// value happens to read as expected.
-			credential || stepFailed
-			? "inconclusive"
-			: sameValue(raw, ctx.predicate.expected)
+		const last = replay.attempts.at(-1);
+		const raw = last?.predicate_value;
+		const available = last?.predicate_available === true;
+		const shows = replay.observed || last?.observed_before;
+		const status = shows
+			? "shows_failure"
+			: retakeEvidenceOk(replay, ctx.predicate)
 				? "failure_gone"
 				: "inconclusive";
-	return {
-		status,
-		predicate_value: value,
-		video: `${RETAKE_DIR}/${RETAKE_VIDEO}`,
-		replay: `${RETAKE_DIR}/replay.json`,
-		screenshots: replay.screenshots.map((s) => `${RETAKE_DIR}/${s.path}`),
-	};
+		return {
+			status,
+			predicate_available: available,
+			...(available && { predicate_value: raw }),
+			video: `${RETAKE_DIR}/${RETAKE_VIDEO}`,
+			replay: `${RETAKE_DIR}/replay.json`,
+			screenshots: replay.screenshots.map((s) => `${RETAKE_DIR}/${s.path}`),
+		};
+	} catch (error) {
+		if (
+			error?.code === "retake_unconfined" ||
+			error?.message === "retake_unconfined"
+		)
+			return { status: "unconfined" };
+		const message = String(error?.message ?? error);
+		if (/video|saveAs/i.test(message))
+			return { status: "video_failed", output: retakeOutput(error) };
+		if (/navigation|goto|net::|ERR_NAME|timeout/i.test(message))
+			return { status: "navigation_failed", output: retakeOutput(error) };
+		if (/browser|launch|executable|chromium/i.test(message))
+			return { status: "browser_failed", output: retakeOutput(error) };
+		return { status: "browser_failed", output: retakeOutput(error) };
+	} finally {
+		await server?.close().catch(() => {});
+	}
 }
 
 const REJECTION = {
@@ -521,6 +555,10 @@ const REJECTION = {
 	inconclusive: "retake_inconclusive",
 	page_build_failed: "page_build_failed",
 	unavailable: "retake_unavailable",
+	unconfined: "retake_unconfined",
+	browser_failed: "retake_browser_failed",
+	navigation_failed: "retake_navigation_failed",
+	video_failed: "retake_video_failed",
 };
 
 // Checks one valid patch in a disposable folder: the kept test twice, the
@@ -582,12 +620,29 @@ async function verify(ctx, patch) {
 }
 
 // The accepted patch as files in the run folder: Ember's diff and, when there
-// is a fixed build, the upstream change of the same files.
+// is a fixed build, the upstream change of the same files. A diff whose
+// unchanged context carries a credential shape is never kept.
 async function keep(ctx, patch) {
 	const before = (file) => readFileSync(join(ctx.targetDir, file), "utf8");
 	const diff = [...patch.files]
 		.map(([file, body]) => unifiedDiff(file, before(file), body))
 		.join("");
+	let upstream;
+	if (ctx.fixedTargetDir) {
+		upstream = [...patch.files.keys()]
+			.map((file) => {
+				const after = confined(ctx.fixedTargetDir, file)
+					? readFileSync(join(ctx.fixedTargetDir, file), "utf8")
+					: "";
+				return unifiedDiff(file, before(file), after);
+			})
+			.join("");
+	}
+	if (
+		hasCredentialShape(diff) ||
+		(upstream !== undefined && hasCredentialShape(upstream))
+	)
+		return null;
 	await mkdir(join(ctx.runDir, "fix"), { recursive: true });
 	await writeFile(join(ctx.runDir, "fix", "patch.diff"), diff);
 	const kept = {
@@ -598,15 +653,7 @@ async function keep(ctx, patch) {
 			sha256_after: sha256(body),
 		})),
 	};
-	if (ctx.fixedTargetDir) {
-		const upstream = [...patch.files.keys()]
-			.map((file) => {
-				const after = confined(ctx.fixedTargetDir, file)
-					? readFileSync(join(ctx.fixedTargetDir, file), "utf8")
-					: "";
-				return unifiedDiff(file, before(file), after);
-			})
-			.join("");
+	if (upstream !== undefined) {
 		await writeFile(join(ctx.runDir, "fix", "upstream.diff"), upstream);
 		kept.upstream = "fix/upstream.diff";
 	}
@@ -614,7 +661,9 @@ async function keep(ctx, patch) {
 }
 
 // The first message: the bug, the kept test and its failure, and the code
-// around the anchors that fix-stage locate found in source files.
+// around the anchors that fix-stage locate found in source files. Every
+// field passes the same confidentiality policy: a credential shape is
+// withheld, never quoted back.
 function brief(ctx, { anchors, bugOutput, reportTitle, targetRevision }) {
 	const found = codeAnchors({
 		targetDir: ctx.targetDir,
@@ -627,17 +676,25 @@ function brief(ctx, { anchors, bugOutput, reportTitle, targetRevision }) {
 		.map((a) => ({
 			file: a.file,
 			...excerpt(readLines(ctx.targetDir, a.file), a.line),
-		}));
+		}))
+		.filter((item) => !hasCredentialShape(item.text));
+	const safeTest = hasCredentialShape(ctx.test)
+		? withheld
+		: ctx.test;
+	const safeOutput = tail(bugOutput);
 	return {
-		anchors: found,
+		anchors: found.filter((a) => !hasCredentialShape(a.term)),
 		content: JSON.stringify({
-			...(typeof reportTitle === "string" && {
-				report_title: reportTitle.slice(0, 300),
-			}),
+			...(typeof reportTitle === "string" &&
+				!hasCredentialShape(reportTitle) && {
+					report_title: reportTitle.slice(0, 300),
+				}),
 			steps: ctx.steps,
 			failure: ctx.predicate,
-			kept_test: ctx.test,
-			bug_build_output: tail(bugOutput),
+			kept_test: safeTest,
+			bug_build_output: hasCredentialShape(safeOutput)
+				? withheld
+				: safeOutput,
 			code,
 		}),
 	};
@@ -714,15 +771,20 @@ async function turns(ctx, call, messages) {
 // The outcome of the turns: a verified patch with its files, or the reason
 // none was kept (and no fix files are left).
 async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
-	if (patch)
-		return {
-			status: "patch_verified",
-			summary: patch.summary,
-			edits: patch.edits,
-			...(await keep(ctx, patch)),
-			fixed_build: fixedBuild,
-			retake: rounds.at(-1).retake,
-		};
+	if (patch) {
+		const kept = await keep(ctx, patch);
+		if (kept)
+			return {
+				status: "patch_verified",
+				summary: patch.summary,
+				edits: patch.edits,
+				...kept,
+				fixed_build: fixedBuild,
+				retake: rounds.at(-1).retake,
+			};
+		await rm(join(ctx.runDir, "fix"), { recursive: true, force: true });
+		return { status: "patch_rejected", reason: "credential_shape" };
+	}
 	await rm(join(ctx.runDir, "fix"), { recursive: true, force: true });
 	const last = rounds.findLast((r) => r.kind === "patch");
 	return {

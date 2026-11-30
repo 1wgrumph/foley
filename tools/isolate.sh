@@ -65,6 +65,8 @@ fi
 # Node runs one script; a second file would only be its argument.
 [ "$runner" != node-test ] || [ "$#" -eq 1 ] || usage
 for file in "$@"; do
+	# A root-level Vite app builds from "." (the target root itself).
+	if [ "$runner" = vite-build ] && [ "$file" = "." ]; then continue; fi
 	case $file in '' | /* | .* | */.* | *//* | */ | -* | *[!A-Za-z0-9_./@+-]*)
 		echo "isolate.sh: FILE must be a relative path inside the target" >&2
 		exit 2

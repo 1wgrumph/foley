@@ -131,13 +131,17 @@ untrusted text and never touches the target checkout.
   that shows neither is `retake_inconclusive`, not a pass.
 - **The patched page.** When the bug page serves each patched file unchanged
   from the source (a static page, such as the fixture app), the patched page
-  is a copy of the bug page with the patch applied. Otherwise the target's own
-  Vite builds the app in `tools/isolate.sh` (`vite-build`), as for the
-  Excalidraw pairs: the same namespaces, empty environment and no network,
-  with one empty host folder bound writable for the output. With neither, the
-  retake is `unavailable` and the patch rests on the tests. The page is
-  then served on loopback and driven by the scripted browser under the
-  origin lock below, so the patched code runs only in Chromium's sandbox.
+  is the bug page's tracked public assets with the patch applied (never a
+  private local file or a test). Otherwise the target's own Vite builds the
+  app in `tools/isolate.sh` (`vite-build`), as for the Excalidraw pairs:
+  the same namespaces, empty environment and no network, with one empty
+  host folder bound writable for the output. With neither, the patch is
+  rejected as `retake_unavailable`. The page is then served on loopback
+  and driven by the scripted browser under the origin lock below, in
+  Chromium's sandbox: the retake launches with `chromiumSandbox: true`,
+  the probe proves a sandboxed load works before any patched page is
+  served, and a retake that cannot be confined is refused as
+  `retake_unconfined` and never run unsandboxed.
 - **Checked again at the end.** `checkCoreProof` returns `patch_unsupported`
   when the run claims a verified patch that the accepted round's records in
   `fix.json` do not support.

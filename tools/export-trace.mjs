@@ -7,6 +7,7 @@
 // tools/check-public.mjs before committing it.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { hasCredentialShape } from "../src/text-safety.mjs";
 
 const [issue, outDir, label = "", runDirArg] = process.argv.slice(2);
 if (!/^\d+$/.test(issue ?? "") || !outDir) {
@@ -31,6 +32,12 @@ const TOKENS = [
 	"reasoning_tokens",
 	"cost_micro_usd",
 ];
+const exportableRequest = (path) => {
+	const request = readJson(path);
+	return hasCredentialShape(JSON.stringify(request))
+		? { withheld: true }
+		: request;
+};
 const calls = run.model_calls.map((call, i) => {
 	const event = events.get(call.callIds[0]);
 	return {
@@ -40,7 +47,9 @@ const calls = run.model_calls.map((call, i) => {
 		outcome: call.status,
 		request_digest: event.request_digest,
 		...Object.fromEntries(TOKENS.map((f) => [f, event[f] ?? 0])),
-		request: readJson(join("out", "prompts", `${event.request_digest}.json`)),
+		request: exportableRequest(
+			join("out", "prompts", `${event.request_digest}.json`),
+		),
 	};
 });
 const total = (field) => calls.reduce((sum, call) => sum + call[field], 0);
@@ -62,6 +71,16 @@ write("summary.json", {
 		"No key; images and media appear only as SHA-256 digests; no local paths.",
 });
 write("calls.json", calls);
+// A credential-shaped diff is withheld, never exported.
+const withheldDiff = "diff withheld (credential shape)";
+const exportableDiff = (path) => {
+	const text = readFileSync(join(runDir, path), "utf8");
+	return hasCredentialShape(text) ? withheldDiff : text;
+};
+const exportableFix = (record) =>
+	hasCredentialShape(JSON.stringify(record))
+		? { status: record.status, withheld: true }
+		: record;
 write("replies.json", {
 	note: "Foley keeps each reply only as its validated record: Watch as steps.json, reproduction as the actions, observations and reasons it executed, proof as the accepted test and the runner results. Raw reply text is not stored.",
 	watch_steps: readJson(join(runDir, "steps.json")),
@@ -84,14 +103,15 @@ write("replies.json", {
 	},
 	// The fix stage as fix.json records it: each turn's checks and, for a kept
 	// patch, its edits, its diff and the upstream change of the same files.
+	// A credential-shaped record or diff is withheld, never exported.
 	...(run.fix && {
 		fix: {
-			...readJson(join(runDir, "fix.json")),
+			...exportableFix(readJson(join(runDir, "fix.json"))),
 			...(run.fix.patch && {
-				patch_diff: readFileSync(join(runDir, run.fix.patch), "utf8"),
+				patch_diff: exportableDiff(run.fix.patch),
 			}),
 			...(run.fix.upstream && {
-				upstream_diff: readFileSync(join(runDir, run.fix.upstream), "utf8"),
+				upstream_diff: exportableDiff(run.fix.upstream),
 			}),
 		},
 	}),

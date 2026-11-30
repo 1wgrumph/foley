@@ -91,10 +91,11 @@ weights; ties break on Technicality.
   ambitious or unexpected project built with Muse Ember". Foley is the
   ambitious entry: a closed loop from a stranger's bug video to a verified
   source patch and a re-shot proof video, with the model acting in a
-  browser, writing tests and calling grep/read tools, and every claim
-  decided by deterministic checks the model cannot influence. The retake —
-  the reporter's video answered by Foley's own recording of the same steps
-  on the patched build — is the unexpected part.
+  browser, writing tests and calling grep/read tools. The model writes
+  the patched app; Foley's page check, sandboxed tests and retake decide
+  whether it is kept. The retake — the reporter's video answered by
+  Foley's own recording of the same steps on the patched build — is the
+  unexpected part.
 - **Scale the Real World ($2,500)** — "solving a real, messy problem at a
   scale, speed, or unit cost that only works because of Ember". The messy
   problem is real: maintainers receive bug reports as bare screen

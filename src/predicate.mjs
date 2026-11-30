@@ -2,6 +2,7 @@
 // actual page; a model verdict is never an input. Each check reads data: no
 // model-supplied code runs. Unavailable data is not an observation (false).
 import { validPredicate } from "./run-schema.mjs";
+import { hasCredentialShape } from "./text-safety.mjs";
 
 // Reads one JSON scalar from the target's own data: Excalidraw's test hook
 // (window.h.elements, window.h.state) when present, otherwise the scene and app
@@ -53,34 +54,54 @@ const CHECKS = {
 	},
 };
 
-// What the page shows for the predicate's subject, for feedback: a JSON scalar,
-// or "unavailable" when it cannot be read.
+// What the page shows for the predicate's subject, for feedback: the exact
+// JSON scalar, with availability kept separate so "unavailable" and null stay
+// ordinary values and a missing read is never confused with either.
 const VALUES = {
 	async visible_text(page, { selector }) {
 		const element = page.locator(selector).first();
-		if (!(await element.isVisible().catch(() => false))) return "unavailable";
+		if (!(await element.isVisible().catch(() => false)))
+			return { available: false };
 		// biome-ignore lint/performance/useDomNodeTextContent: Playwright locator; innerText is the rendered visible text
-		return (await element.innerText()).trim().slice(0, 200);
+		return {
+			available: true,
+			value: (await element.innerText()).trim().slice(0, 200),
+		};
 	},
-	element_count: (page, { selector }) => page.locator(selector).count(),
-	console_error: (_page, { message }, { consoleErrors = [] }) =>
-		consoleErrors.includes(message),
+	async element_count(page, { selector }) {
+		return { available: true, value: await page.locator(selector).count() };
+	},
+	console_error: (_page, { message }, { consoleErrors = [] }) => ({
+		available: true,
+		value: consoleErrors.includes(message),
+	}),
 	async canvas_state(page, { source, path }) {
 		const read = await page.evaluate(readHook, { source, path });
-		return read.available
-			? typeof read.value === "string"
-				? read.value.slice(0, 200)
-				: read.value
-			: "unavailable";
+		if (!read.available) return { available: false };
+		return {
+			available: true,
+			value:
+				typeof read.value === "string"
+					? read.value.slice(0, 200)
+					: read.value,
+		};
 	},
 };
 
 export async function predicateValue(page, predicate, context = {}) {
-	if (!validPredicate(predicate)) return "unavailable";
+	if (!validPredicate(predicate)) return { available: false };
 	try {
-		return await VALUES[predicate.kind](page, predicate, context);
+		const read = await VALUES[predicate.kind](page, predicate, context);
+		// A credential-shaped value is withheld, never stored or sent.
+		if (
+			read.available &&
+			typeof read.value === "string" &&
+			hasCredentialShape(read.value)
+		)
+			return { available: false };
+		return read;
 	} catch {
-		return "unavailable";
+		return { available: false };
 	}
 }
 

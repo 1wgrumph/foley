@@ -205,6 +205,10 @@ const RETAKE_STATUSES = new Set([
 	"inconclusive",
 	"page_build_failed",
 	"unavailable",
+	"unconfined",
+	"browser_failed",
+	"navigation_failed",
+	"video_failed",
 ]);
 const paths = (v) => Array.isArray(v) && v.length <= 200 && v.every(insideRun);
 const validRetake = (r) =>
@@ -421,12 +425,53 @@ const samePredicate = (a, b) =>
 		? a.trim() === b.trim()
 		: a === b;
 
+const RETAKE_FAILED = new Set([
+	"action_error",
+	"blocked",
+	"dropped_action",
+]);
+
+const retakeAvailable = (attempt) =>
+	attempt?.predicate_available !== undefined
+		? attempt.predicate_available === true
+		: attempt?.predicate_value !== undefined &&
+			attempt.predicate_value !== "unavailable";
+
+/**
+ * The retake evidence both live acceptance and the core-proof check share:
+ * the failure is gone, the observation was available, the stored value is
+ * the expected JSON scalar exactly (null included), and no scripted step
+ * failed. When a fix record is given, it must agree with the replay.
+ */
+export function retakeEvidenceOk(replay, predicate, fixRetake) {
+	if (!isObject(replay) || !isObject(predicate)) return false;
+	const last = replay?.attempts?.at(-1);
+	if (!last) return false;
+	if (replay.observed !== false || last.observed_before) return false;
+	if (
+		!Array.isArray(replay.events) ||
+		replay.events.some((event) => RETAKE_FAILED.has(event?.type))
+	)
+		return false;
+	if (!retakeAvailable(last)) return false;
+	if (!samePredicate(last.predicate_value, predicate.expected))
+		return false;
+	if (fixRetake !== undefined) {
+		if (!retakeAvailable(fixRetake)) return false;
+		if (!samePredicate(fixRetake.predicate_value, last.predicate_value))
+			return false;
+	}
+	return true;
+}
+
 // True unless the run claims a verified patch that its records do not show:
 // a kept test, and an accepted round with the kept test passing twice on the
 // bug build with the patch, the nearby tests passing, and a retake where the
 // failure is gone, backed by the stage manifest and the retake replay.
 async function supportedPatch(run, fix, proof, runDir) {
-	if (run.fix?.status !== "patch_verified") return true;
+	// Manifest, summary and fix record agree in both directions.
+	if (run.fix?.status !== "patch_verified")
+		return proof?.stages?.fix !== "patch_verified";
 	if (proof?.stages?.fix !== "patch_verified") return false;
 	const round = fix?.rounds?.at(-1);
 	const retake = round?.retake?.status;
@@ -457,12 +502,7 @@ async function supportedPatch(run, fix, proof, runDir) {
 			const replay = JSON.parse(
 				await readFile(join(runDir, run.fix.retake.replay), "utf8"),
 			);
-			const last = replay?.attempts?.at(-1);
-			replayOk =
-				replay?.observed === false &&
-				!last?.observed_before &&
-				samePredicate(last?.predicate_value, run.predicate?.expected) &&
-				samePredicate(round.retake.predicate_value, last?.predicate_value);
+			replayOk = retakeEvidenceOk(replay, run.predicate, round.retake);
 		} catch {
 			replayOk = false;
 		}

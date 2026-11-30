@@ -115,9 +115,8 @@ before them.
   reviewed it. Foley checked it; that is all `patch_verified` claims.
 - In all three `not_reproduced` misses, Watch's failure condition was
   correct (`activeTool.type` expected `line`, observed `eraser`), but
-  reproduction did not show it. Wave 5 did not change the reproduction path
-  apart from recording a retake video, so Foley reads these three misses as
-  model variance in reproduction, not as a wave-5 regression.
+  reproduction did not show it. The reproduction code did not change in
+  wave 5.
 - After run 36 the ledger stood at $2.809222, of which the fix stage had
   spent $0.006937 in total.
 
