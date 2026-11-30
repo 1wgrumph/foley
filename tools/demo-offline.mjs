@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Offline demonstration, not a test: one full `foley run` on the seeded-bug
 // fixture app against the local fake model server, then `foley spend`, then the
-// static replay page opened with every non-file request counted. Writes only
+// static replay page opened with every non-file request counted. The fix stage
+// gets a wrong patch first, which the fixture's own test rejects, then the
+// right one, which Foley verifies and retakes on the patched page. Writes only
 // under out/demo-offline/. No real model endpoint is contacted.
 // Usage: FOLEY_OFFLINE=1 node tools/demo-offline.mjs
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
 	archive,
@@ -13,8 +15,10 @@ import {
 	pinFixture,
 	proofCode,
 	repo,
+	rightFix,
 	runCommand,
 	startChild,
+	swappedFix,
 	withApps,
 	withEmber,
 	writeJson,
@@ -32,6 +36,8 @@ const replies = [
 		filename: "regression.test.mjs",
 		assertion: "archive-status",
 	}),
+	modelReply(swappedFix),
+	modelReply(rightFix),
 ];
 
 // Two frames of the bug build: before and after Archive.
@@ -74,6 +80,15 @@ async function record(origin) {
 		recording,
 	]);
 	return recording;
+}
+
+// The fix stage's outcome, its retake and the kept patch.
+function printFix(runDir) {
+	const fix = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).fix;
+	console.log(
+		`fix: ${fix?.status} after ${fix?.rounds} turns; retake ${fix?.retake?.status} at out/demo-offline/out/runs/1/${fix?.retake?.video}`,
+	);
+	console.log(readFileSync(join(runDir, "fix", "patch.diff"), "utf8"));
 }
 
 const cli = join(repo, "bin", "foley.mjs");
@@ -120,7 +135,9 @@ await withApps(root, ({ bug }) =>
 		const spend = await startChild([...guard, cli, "spend"], { cwd: root, env })
 			.done;
 		process.stdout.write(spend.stdout + spend.stderr);
-		const page = join(root, "out", "runs", "1", "replay.html");
+		const runDir = join(root, "out", "runs", "1");
+		printFix(runDir);
+		const page = join(runDir, "replay.html");
 		await withBrowser(async (browser) => {
 			const view = await openStatic(browser, page);
 			const outside = view.requests.filter(

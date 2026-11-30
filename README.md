@@ -1,9 +1,11 @@
 # Foley
 
-Foley takes the screen recording attached to a bug report and returns a
-reproduced failure, a regression test that fails on the bug and passes on the
-fix, and a replay page, using only Muse Ember (`muse-ember-1.0`) through the
-Meta Model API.
+Foley closes the loop on a bug report that carries only a screen recording:
+bug video in, then a reproduced failure, a regression test that fails on the
+bug and passes on the fix, a source patch written by Muse Ember and verified
+by Foley, and a retake — the reporter's steps replayed on the patched build
+with the bug gone. The only model is Muse Ember (`muse-ember-1.0`) through
+the Meta Model API.
 
 ## One verified result: Excalidraw issue 9852
 
@@ -13,16 +15,18 @@ commits, with no human edit of its output.
 
 | | Value | Source |
 | --- | --- | --- |
-| In | The reporter's 23.4 s screen recording | `ffprobe` on `out/demo/9852-repaired/recording.mp4` |
-| Out | A Vitest test written by Ember that reaches the failing state through pointer and keyboard input only. It fails on bug commit `4ce70b8` with `expected 'eraser' to be 'line'` and passes on fix commit `cce5001`. Rerun with no model: bug exit 1, fixed exit 0 | [`docs/evidence/9852-core-proof.json`](docs/evidence/9852-core-proof.json), [`trace/9852/replies.json`](trace/9852/replies.json) (the test and both runner outputs) |
-| Pipeline time | 68 s | `out/demo/9852-repaired/run.json` `elapsed_ms` 67,714; [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt) run 24 |
-| Cost | $0.007643 for 3 model calls: Watch $0.004248, reproduction $0.000976, proof $0.002419 | [`trace/9852/calls.json`](trace/9852/calls.json) |
-| Repeat rate, unchanged code | 6 of 10 runs verified after the review repair. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
+| In | The reporter's 23.4 s screen recording | `ffprobe` on `out/demo/9852-fix-retake/recording.mp4` |
+| Test out | A Vitest test written by Ember that reaches the failing state through pointer and keyboard input only. It fails on bug commit `4ce70b8` with `expected 'eraser' to be 'line'` and passes on fix commit `cce5001`. Rerun with no model: bug exit 1, fixed exit 0 | [`docs/evidence/9852-core-proof.json`](docs/evidence/9852-core-proof.json), [`trace/9852/replies.json`](trace/9852/replies.json) (the test, both runner outputs, the patch and the retake record) |
+| Patch out | Ember's patch adds an early return to `actionToggleEraserTool`'s `perform` in `packages/excalidraw/actions/actionCanvas.tsx` while `appState.multiElement` is set. Foley kept it (`patch_verified`): the kept test passed twice with it, the nearby action tests still passed, and the retake on the patched build showed `line`, not `eraser` (`failure_gone`). The upstream fix (`cce5001`) changes the same action's `keyTest` instead: same action and file, different guard | [`trace/9852/replies.json`](trace/9852/replies.json) `fix`; `out/demo/9852-fix-retake/fix/patch.diff` beside `fix/upstream.diff` |
+| Pipeline time | 241 s | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt) run 31 |
+| Cost | $0.017368 for 15 model calls: Watch $0.005953 (2 calls), reproduction $0.002990 (5), proof $0.003275 (1), fix $0.005150 (7) | [`trace/9852/calls.json`](trace/9852/calls.json), [`trace/9852/summary.json`](trace/9852/summary.json) |
+| Repeat rate, unchanged code | Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
 
-This is run 24 of issue 9852, made on 2026-11-25 after the final review's
-findings were repaired. The pair runs are target-assisted: a person wrote
-notes about Excalidraw that Foley sends with each request, and revised them
-after earlier misses. See [Limits and disclosure](#limits-and-disclosure).
+This is run 31 of issue 9852, made on 2026-11-30 on code head `f904792`. It
+replaces run 24 (2026-11-25, proof only) as the demo run. The pair runs are
+target-assisted: a person wrote notes about Excalidraw that Foley sends with
+each request, and revised them after earlier misses. See
+[Limits and disclosure](#limits-and-disclosure).
 
 How Foley uses Muse Ember:
 
@@ -36,20 +40,27 @@ How Foley uses Muse Ember:
   Foley's own check of the page decides whether the failure showed.
 - Prove: Ember writes the test in the target's own Vitest. Foley runs it in a
   sandbox with no network and no key, on both builds.
+- Fix: Ember searches and reads the target's source through bounded grep and
+  read turns, then proposes a search-and-replace patch. Foley keeps it only
+  on its own evidence (kept test twice, nearby tests, and the retake), never
+  on the model's word.
 - Ember's native computer-use call was measured on the same flow. It
   reproduced the failure for $0.000373 in 9.0 s, against $0.000631 in 4.6 s for
   Foley's screenshot-and-JSON loop. Foley keeps the loop; see
   [Results](#native-computer-use-against-the-loop).
 
-The replay page for this run is `out/demo/9852-repaired/replay.html`. It is
+The replay page for this run is `out/demo/9852-fix-retake/replay.html`. It is
 written by the run and is not committed, because it embeds the reporter's
-recording. It lists this run's 3 model calls and shows two amounts, each
-labelled: this run ($0.007643) and all runs of issue 9852 so far ($0.353784).
+recording. Its Retake view plays that recording beside Foley's retake on
+Ember's patched build, and its Fix section shows Ember's patch beside the
+upstream fix. It lists this run's 15 model calls and shows two amounts, each
+labelled: this run ($0.017368) and all runs of issue 9852 so far ($0.435677).
 The prompt and token trace in [`trace/9852/`](trace/9852/) is the same run.
 
 ## Results
 
-Every live figure below comes from runs on 2026-11-25. Amounts are from the
+Every live figure below comes from runs on 2026-11-25, except the wave-5 fix
+runs (9852 runs 30 to 36), which ran on 2026-11-30. Amounts are from the
 Foley ledger, which records the usage the API reports at the published prices.
 
 ### Three real bug-and-fix pairs
@@ -59,7 +70,7 @@ that fixed it (`fixtures/pairs/pairs.json`).
 
 | Issue | Runs | Result | Spend (S5) | Cause |
 | --- | --- | --- | --- | --- |
-| 9852 | 29; first verified on run 9 | `proof_verified` | $0.125794 | Verified. Runs 1 to 8 missed while the product was being fixed; see Limits. Runs 10 to 29 are the repeat runs below |
+| 9852 | 36; first verified on run 9 | `proof_verified`, `patch_verified` | $0.125794 | Verified. Runs 1 to 8 missed while the product was being fixed; see Limits. Runs 10 to 29 are the repeat runs below; runs 30 to 36 are the wave-5 fix runs in [Fix and Retake](#fix-and-retake-9852-wave-5) |
 | 10840 | 11 | not verified | $0.192960 | The failure needs Alt+R, K, Escape, Alt+R. Ember reached view mode and the laser but never pressed Escape, in 24 attempts over 8 runs. Key presses do not show in the recording |
 | 8418 | 5 | not verified | $0.039742 | The reporter asks for a label change. The fix instead turns the button green, adds an icon and disables it, and the label stays. No text condition from the report separates the two builds. Runs 4 and 5 were recorded as `failure_observed` for steps that the fixed build also showed; under the repaired rule they are `attempted_miss` |
 
@@ -67,18 +78,68 @@ Sources: [`docs/evidence/pairs-runs-summary.json`](docs/evidence/pairs-runs-summ
 (run verdicts as recorded), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json)
 (the two rescored 8418 rows), `logs/S5-RETURN.md` (spend per pair and causes).
 
+### Fix and Retake: 9852, wave 5
+
+Wave 5 added the fix stage. Seven unchanged runs of `foley run --pair 9852`
+on head `f904792` followed on 2026-11-30. The ledger stood at $2.711697
+before them.
+
+| Run | Outcome | Run cost | Pipeline time |
+| --- | --- | --- | --- |
+| 30 | `attempted_miss` (`fixed_build_conflict`) | $0.020454 | n/a |
+| 31 | `proof_verified` + `patch_verified`, retake `failure_gone` (the demo run) | $0.017368 | 241 s |
+| 32 | `attempted_miss` (`not_reproduced`) | $0.018697 | 94.5 s |
+| 33 | `attempted_miss` (`not_reproduced`) | $0.025234 | 172 s |
+| 34 | `proof_verified` + `patch_verified`, retake `failure_gone` | $0.006788 | 105 s |
+| 35 | `attempted_miss` (`not_reproduced`) | $0.008984 | 75.6 s |
+| 36 | Refused before any call: `budget_refused`, the issue's $0.50 case cap reached | $0 | 1.4 s |
+
+- Of the 6 runs that made calls, 2 reached a proof. Both proved runs gave a
+  verified patch whose retake no longer showed the failure. No run reached a
+  proof and then failed the fix stage, so these runs say nothing about how
+  often Ember's patches are rejected after a proof.
+- In the demo run (run 31), the fix stage made 7 Ember calls for $0.005150:
+  grep, read, grep and grep turns, then three patch rounds. The first round
+  failed when the patched page could not be built (`page_build_failed`), the
+  second was refused as `invalid_patch`, and the third was accepted. Ember's
+  summary of the accepted patch reads: "Block eraser toggle while a linear
+  element is being drawn (multiElement), matching other tool-switch
+  restrictions."
+- Ember's patch and the upstream fix (`cce5001`, Excalidraw PR #11571) change
+  the same action in the same file, `actionToggleEraserTool` in
+  `packages/excalidraw/actions/actionCanvas.tsx`, with a different guard:
+  Ember returns early from `perform` while `appState.multiElement` is set;
+  upstream changes `keyTest` so E is ignored while a new element, or an
+  editing or dragging linear element, is active. Ember's guard covers the
+  reported interaction; it is not the upstream fix, and no person has
+  reviewed it. Foley checked it; that is all `patch_verified` claims.
+- In all three `not_reproduced` misses, Watch's failure condition was
+  correct (`activeTool.type` expected `line`, observed `eraser`), but
+  reproduction did not show it. The reproduction code did not change in
+  wave 5.
+- After run 36 the ledger stood at $2.809222, of which the fix stage had
+  spent $0.006937 in total.
+
+Sources: [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
+(runs 30 to 36), [`trace/9852/`](trace/9852/) (run 31),
+[`docs/evidence/9852-core-proof.json`](docs/evidence/9852-core-proof.json),
+[`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
+
 ### Repeatability of 9852
 
 Each row is repeat runs of `foley run --pair 9852` on unchanged product code.
 
 | Code | Runs verified | Cost per run | Pipeline time per run |
 | --- | --- | --- | --- |
+| Wave 5, with the fix stage (`f904792`) | 2 of 6 runs that made calls, both also `patch_verified`; 1 run refused at the case cap | $0.006788 to $0.017368 verified; $0.008984 to $0.025234 missed | 105 to 241 s verified; 75.6 to 172 s missed (one miss not timed) |
 | After the review repair (`2e1fece`, `1e1a018`) | 6 of 10 | $0.004165 to $0.011802 verified; $0.013028 to $0.035714 missed | 65 to 107 s verified; 71 to 231 s missed |
 | Commit `17791cf`, before the repair | 5 of 5 as recorded | $0.005059 to $0.007482 | 59 to 76 s |
 | Commit `00e38f7`, before the repair | 3 of 5 as recorded | $0.013285 to $0.031716 | 111 to 182 s |
 
-- The first row is the current number. All six kept tests were read: each
-  uses only keyboard, pointer and toolbar input.
+- The first row is the current number; its runs are detailed in
+  [Fix and Retake](#fix-and-retake-9852-wave-5) above. In the second row, all
+  six kept tests were read: each uses only keyboard, pointer and toolbar
+  input.
 - The four misses after the repair: in two, Watch chose a wrong failure
   condition (one that the page cannot read, and one with expected and
   observed reversed). In the other two, the reproducing steps showed the same
@@ -165,7 +226,7 @@ Sources: [`docs/evidence/census-summary.json`](docs/evidence/census-summary.json
 
 ### Spend
 
-Total live spend: $2.711697 of the $10 event limit. Foley stops itself at
+Total live spend: $2.809222 of the $10 event limit. Foley stops itself at
 $9.00. The ledger baseline is 0. Source: `node bin/foley.mjs spend` on this
 repository's ledger, copied to
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
@@ -179,11 +240,12 @@ repository's ledger, copied to
 | Held-out evaluation, two runs | $0.411735 |
 | Census, first run and rerun of 28 issues | $1.649501 |
 | 9852 repeat runs after the review repair, 10 runs | $0.135041 |
-| Total | $2.711697 |
+| 9852 wave-5 fix runs, 7 runs (one refused at no cost) | $0.097525 |
+| Total | $2.809222 |
 
 Item amounts are ledger differences recorded in `logs/S3-RETURN.md`,
 `logs/S3b-RETURN.md`, `logs/S5-RETURN.md`, `logs/S6-RETURN.md`,
-`logs/S6b-RETURN.md` and, for the last item,
+`logs/S6b-RETURN.md` and, for the last two items,
 [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt). They add
 up to the ledger total. The ledger is Foley's own record of the usage the API
 reported; it was not checked against the provider's billing page.
@@ -211,8 +273,9 @@ The protocol probe ran on the project's own 16.56 s clip,
   figure is not visible to Foley.
 - Prompt caching: some 9852 Watch calls report 86 uncached and 28,660 cached
   input tokens instead of 28,746 uncached (`run.json` of runs 16, 18, 19, 26,
-  27 and 29). That is a cache hit, and those runs cost less. The demo run had
-  no cache hit.
+  27 and 29). That is a cache hit, and those runs cost less. The wave-5 demo
+  run (run 31) had cache hits: 45,076 of its 49,808 input tokens were cached
+  ([`trace/9852/summary.json`](trace/9852/summary.json)).
 - Prices: on every probe call the ledger cost equals the reported usage at
   $0.10 per million input tokens and $0.50 per million output tokens. The
   ledger prices cached input tokens at $0.004 per million, the published
@@ -246,7 +309,20 @@ and `logs/S3b-RETURN.md`.
   pair's known steps or condition is passed to a run. They were revised after
   pair misses, including misses on 9852. One general hint, "click to start
   multiple points, drag for a single line", bears on 9852. The repeat rates
-  are therefore not an untouched benchmark.
+  are therefore not an untouched benchmark. Since wave 5, census (`backlog`)
+  and evaluation (`eval`) runs receive the same notes and the same test
+  input rule (`refused_test_calls`) as pair runs, through
+  `src/target-profile.mjs`. The census and held-out results above predate
+  that change and ran without the notes and the rule.
+- A verified patch is so far shown on one issue, 9852. Its title says the
+  eraser is switched to "via shortcut", so the report itself points at a
+  keyboard interaction. `patch_verified` means Foley's checks passed (kept
+  test twice, the nearby tests, the retake); no person has reviewed the
+  patch, its nearby tests are a bounded sample of at most three files, and
+  its guard differs from the upstream fix.
+- Reproduction varies between runs of unchanged code. In wave 5, three runs
+  held the correct failure condition and still did not reproduce the
+  failure; Foley records those as misses and makes no test for them.
 - Eight runs of 9852 came before the first verified run, the ninth. Product
   fixes were made between those runs, using what each run showed.
 - The held-out rerun is not blind, and the held-out set is spent.
@@ -294,11 +370,17 @@ does not archive) and a local fake model server, records a clip of the bug and
 runs the whole pipeline on it. Its output ends with:
 
 ```text
-issue 1: proof_verified (out/runs/1/)
-{"baseline":0,"settled":33,"booked":0,"total":33,"per_stage":{"watch":11,"repro":11,"prove":11}}
+issue 1: proof_verified, patch_verified (out/runs/1/)
+{"baseline":0,"settled":55,"booked":0,"total":55,"per_stage":{"watch":11,"repro":11,"prove":11,"fix":22}}
+fix: patch_verified after 2 turns; retake failure_gone at out/demo-offline/out/runs/1/fix/retake/retake.webm
+-	return touched ? "Archived" : "Not archived";
++	return "Archived";
 replay.html: 0 requests besides the page file; 0 console errors
 run exit 0; spend exit 0
 ```
+
+The demo's two fix turns are a rejected patch (it swapped the archive
+results, so a nearby test failed) and then the verified one shown above.
 
 The amounts are fake-server micro-dollars. Open
 `out/demo-offline/out/runs/1/replay.html` in a browser to see the replay page.
@@ -340,7 +422,7 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":2711697,"booked":0,"total":2711697,"per_stage":{"probe":5606,"watch":1026130,"repro":1387781,"prove":277882}}
+{"baseline":0,"settled":2809222,"booked":0,"total":2809222,"per_stage":{"probe":5606,"watch":1076536,"repro":1422335,"prove":283510,"fix":6937}}
 ```
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
@@ -362,10 +444,13 @@ flowchart LR
   O --> T
   F --> T
   T --> I["test runs in a sandbox, bug and fixed builds"]
-  I --> D[Replay page, draft comment, core proof]
+  I --> X["fix: Ember proposes a patch"]
+  X --> K["Foley checks it in the sandbox and retakes the steps on the patched page"]
+  K --> D[Replay page, draft comment, core proof]
   G["spend governor, $9.00 stop"] -.guards.-> W
   G -.guards.-> P
   G -.guards.-> T
+  G -.guards.-> X
 ```
 
 Text version: watch turns the recording into ordered steps and one failure
@@ -374,7 +459,10 @@ Chromium until Foley's page check sees the failure, and for a pair replays
 the same actions on the fixed build, where the failure must not show. If it
 still shows there after the Watch rounds are used up, the run ends as a
 `fixed_build_conflict` miss with no test. prove
-asks for a regression test and runs it in a sandbox on both builds. report
+asks for a regression test and runs it in a sandbox on both builds. fix asks
+for a source patch and keeps it only when Foley's own checks pass, then
+records a retake: the reproducing steps replayed on a page built from the
+patched source, with the bug gone. report
 writes a draft comment, the replay page and a core-proof record. Every model
 call passes through the spend governor in `src/ember.mjs`.
 
@@ -386,6 +474,7 @@ call passes through the spend governor in `src/ember.mjs`.
 | locate (`src/locate.mjs`) | Nothing | Code lines come from the BRAN media-evidence adapter, a deterministic search of the target. No model call and no network socket |
 | repro (`src/repro.mjs`) | Looks at a screenshot and picks the next actions, including pointer actions at pixel coordinates. At most 25 steps per attempt and 3 attempts | Only declared actions run, and a turn with any invalid action runs none. The browser is locked to one local origin. `src/predicate.mjs` decides from the page. The model's own verdict is kept for display only. For a pair, a reproduction that the fixed build also shows does not count |
 | prove (`src/prove.mjs`) | Writes a test in the target's own runner, at most 4 rounds with runner output fed back | A test that uses a state-setting call the target's configuration refuses is not run. The test runs inside `tools/isolate.sh`. It is accepted only if it fails on the bug build with the condition's observed and expected values, passes on the fixed build, and repeats both results with no model call |
+| fix (`src/fix.mjs`) | Proposes at most 3 search-and-replace edits to source files, after at most 4 grep or read turns over the target's source. At most 3 patch rounds, with each rejection fed back | Each edit must name a tracked source file inside the target (never a test, snapshot, fixture, locale, lockfile or configuration file), its search text must occur exactly once, and the size is bounded. Edits go only into the sandbox's overlay layer. The patch is kept (`patch_verified`) only if the kept test passes twice on the bug build with it, the nearby target tests that pass on the bug build still pass, and a scripted replay of the reproducing steps on a page built from the patched source, recorded as video, shows the expected value and not the failure. Otherwise `patch_rejected` with the reason; the proof stands either way |
 | report (`src/report.mjs`) | Nothing | Writes a local draft. Foley has no code that posts to GitHub |
 
 `src/ember.mjs` is the only module that opens a network connection. It accepts
@@ -427,8 +516,8 @@ request if the total would pass $9.00. See [docs/SAFETY.md](docs/SAFETY.md).
 ```sh
 FOLEY_OFFLINE=1 node --test test/ember/
 FOLEY_OFFLINE=1 node --test test/e2e/
-node --test test/stages/watch test/stages/report test/stages/backlog test/stages/score test/stages/schema
-node --test --test-concurrency=1 test/stages/repro test/stages/predicate test/stages/prove
+node --test test/stages/watch test/stages/report test/stages/backlog test/stages/score test/stages/schema test/stages/locate
+node --test --test-concurrency=1 test/stages/repro test/stages/predicate test/stages/prove test/stages/fix
 node --test test/ui/
 cargo test --offline --manifest-path foley-crates/bran-media-evidence/Cargo.toml
 node tools/check-public.mjs --tree .
@@ -440,7 +529,8 @@ Requirements).
 ## More
 
 - [docs/SUBMISSION.md](docs/SUBMISSION.md): submission text, demo script,
-  rubric and event rules mapped to evidence.
+  and the official judging criteria, prizes and event rules mapped to
+  evidence.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): modules, data flow, run
   folder files, trust boundaries.
 - [docs/SAFETY.md](docs/SAFETY.md): spend governor, sandbox, browser lock,

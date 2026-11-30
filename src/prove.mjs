@@ -79,7 +79,7 @@ const FAILURE_REASONS = [
 	],
 ];
 
-function isolationAvailable() {
+export function isolationAvailable() {
 	if (process.env.FOLEY_DISABLE_ISOLATION === "1") return false;
 	const probe = spawnSync(
 		"unshare",
@@ -118,11 +118,12 @@ const layerPath = (dir) => {
 };
 
 // Runs the candidate over a read-only view of one build; the time limit kills
-// the whole process group.
-function runIsolated(
+// the whole process group. `files` are the test files, or for vite-build the
+// app folder and the output folder.
+export function runIsolated(
 	targetDir,
 	candidateDir,
-	{ runner, timeoutMs, memoryMiB },
+	{ runner, timeoutMs, memoryMiB, files = [FILENAME] },
 ) {
 	const backstop = Math.ceil(timeoutMs / 1000) + BACKSTOP_S;
 	const child = spawn(
@@ -135,7 +136,7 @@ function runIsolated(
 			layerPath(candidateDir),
 			String(memoryMiB),
 			String(backstop),
-			FILENAME,
+			...files,
 		],
 		{
 			env: { PATH: "/usr/bin:/bin" },

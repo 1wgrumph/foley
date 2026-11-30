@@ -1,0 +1,1 @@
+- Census and evaluation runs now carry the Excalidraw target profile from `fixtures/pairs/pairs.json` as pair runs do.

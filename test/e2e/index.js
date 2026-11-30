@@ -12,6 +12,7 @@ import {
 	proofCode,
 	readJson,
 	repo,
+	rightFix,
 	runCommand,
 	startChild,
 	temporary,
@@ -144,7 +145,7 @@ test("TC-INT-1", { timeout: 240000 }, async () => {
 		withApps(root, ({ bug }) =>
 			withEmber(
 				root,
-				[watchReply, reproReply, proveReply],
+				[watchReply, reproReply, proveReply, modelReply(rightFix)],
 				async ({ server, env, ledger }) => {
 					const { args, revision } = await pipelineArgs(root, bug.origin, cli);
 					const child = startChild(args, { cwd: root, env });
@@ -161,6 +162,8 @@ test("TC-INT-1", { timeout: 240000 }, async () => {
 						assert.equal(validateRun(run), true);
 						assert.equal(run.target_revision, revision);
 						assert.equal(run.verdict, "proof_verified");
+						assert.equal(run.fix.status, "patch_verified");
+						assert.equal(run.fix.retake.status, "failure_gone");
 						assert.equal((await checkCoreProof(runDir)).status, "ok");
 						assert.ok(server.requests.length > 0);
 						const spend = startChild(
@@ -182,7 +185,7 @@ test("TC-INT-1", { timeout: 240000 }, async () => {
 								money.open.reduce((sum, item) => sum + item.upperBound, 0),
 						);
 						assert.equal(run.cost_micro_usd, money.settled);
-						for (const stage of ["watch", "repro", "prove"])
+						for (const stage of ["watch", "repro", "prove", "fix"])
 							assert.ok(summary.per_stage[stage] > 0);
 						assert.equal(
 							Object.values(summary.per_stage).reduce(

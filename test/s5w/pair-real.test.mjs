@@ -101,6 +101,18 @@ test("TC-R15-4/pair-real-9852", {
 			filename: "regression.test.mjs",
 			assertion: "regression",
 		}),
+		// The upstream fix (pull request 11571) as one edit.
+		modelReply({
+			summary: "Ignore E while a line is being drawn or edited",
+			edits: [
+				{
+					file: "packages/excalidraw/actions/actionCanvas.tsx",
+					search: "  keyTest: (event) => event.key === KEYS.E,\n",
+					replace:
+						"  keyTest: (event, appState) =>\n    event.key === KEYS.E &&\n    !appState.newElement &&\n    !appState.selectedLinearElement?.isEditing &&\n    !appState.selectedLinearElement?.isDragging,\n",
+				},
+			],
+		}),
 	];
 	// Same filesystem for reflink copies; the sibling root belongs only to this test.
 	const root = mkdtempSync(join(dirname(source), "s5w-real-"));
@@ -154,7 +166,10 @@ test("TC-R15-4/pair-real-9852", {
 			});
 			assert.equal(core.rerun_without_ember.bug.exitCode, 1);
 			assert.equal(core.rerun_without_ember.fixed.exitCode, 0);
-			assert.equal(server.requests.length, 3);
+			assert.equal(server.requests.length, 4);
+			const run = readJson(join(runDir, "run.json"));
+			assert.equal(run.fix.status, "patch_verified");
+			assert.equal(run.fix.retake.status, "failure_gone");
 			const checkCoreProof = await product(
 				"src/run-schema.mjs",
 				"checkCoreProof",

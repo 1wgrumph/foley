@@ -11,6 +11,7 @@ import {
 	localEnv,
 	modelReply,
 	proofCode,
+	rightFix,
 	runCommand,
 	sha256,
 	startChild,
@@ -42,7 +43,8 @@ const proof = modelReply({
 	filename: "regression.test.mjs",
 	assertion: "archive-status",
 });
-export const replies = [watch, reproduction, proof];
+export const fix = modelReply(rightFix);
+export const replies = [watch, reproduction, proof, fix];
 
 export function pin(dir, variant) {
 	mkdirSync(dir, { recursive: true });

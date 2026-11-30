@@ -460,6 +460,172 @@ function evidence(data) {
 	proofPanel(data);
 }
 
+// A diff as text lines, each marked as added, removed or a hunk header.
+function diffLines(id, text) {
+	const lines = String(text ?? "")
+		.replace(/\n$/, "")
+		.split("\n");
+	const kind = (line) =>
+		line.startsWith("@@")
+			? "hunk"
+			: /^\+(?!\+\+ )/.test(line)
+				? "add"
+				: /^-(?!-- )/.test(line)
+					? "del"
+					: null;
+	byId(id).replaceChildren(
+		...lines.map((line) => element("span", `${line}\n`, kind(line))),
+	);
+}
+
+function chip(text, good) {
+	const node = element("span", text, "result");
+	node.dataset.tone = good ? "good" : "bad";
+	return node;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// The checks of the last patch turn, each as a result chip.
+function fixChecks(fix) {
+	const turn = list(fix.turns).findLast((t) => t.kind === "patch");
+	const chips = [];
+	const kept = list(turn?.kept_test);
+	if (kept.length) {
+		const pass = kept.every((r) => r?.exitCode === 0);
+		chips.push(
+			chip(
+				`Patched build · ${pass ? "PASS" : "FAIL"} · test run ${kept.length}×`,
+				pass,
+			),
+		);
+	}
+	const nearby = turn?.nearby;
+	if (nearby) {
+		const n = list(nearby.files).length;
+		const pass = n === 0 || nearby.exitCode === 0;
+		chips.push(
+			chip(
+				n
+					? `Nearby tests · ${pass ? "PASS" : "FAIL"} · ${plural(n, "file")}`
+					: "Nearby tests · none found",
+				pass,
+			),
+		);
+	}
+	if (fix.fixed_build)
+		chips.push(
+			chip(
+				`Fixed build · ${fix.fixed_build.exitCode === 0 ? "PASS" : "FAIL"}`,
+				fix.fixed_build.exitCode === 0,
+			),
+		);
+	const retake = turn?.retake?.status;
+	if (retake && retake !== "unavailable")
+		chips.push(chip(`Retake · ${human(retake)}`, retake === "failure_gone"));
+	return chips;
+}
+
+function fixPanel({ run, fix }) {
+	byId("fix-checks").closest("section").hidden = !fix;
+	if (!fix) return;
+	const verified = fix.status === "patch_verified";
+	const patches = list(fix.turns).filter((t) => t.kind === "patch").length;
+	byId("fix-meta").textContent = [
+		plural(patches, "patch round"),
+		plural(list(fix.turns).length, "model turn"),
+		count(fix.cost_micro_usd) ? money(fix.cost_micro_usd) : "",
+	]
+		.filter(Boolean)
+		.join(" · ");
+	byId("fix-summary").replaceChildren(
+		chip(
+			verified
+				? "Patch verified"
+				: `Patch rejected · ${human(fix.reason ?? fix.status)}`,
+			verified,
+		),
+		document.createTextNode(` ${fix.summary ?? ""}`),
+	);
+	byId("fix-checks").replaceChildren(...fixChecks(fix));
+	const diffs = byId("patch").closest(".diffs");
+	diffs.hidden = fix.patch_text == null;
+	diffLines("patch", fix.patch_text);
+	byId("upstream-box").hidden = fix.upstream_text == null;
+	byId("upstream-heading").textContent = run.pair
+		? `Upstream fix · ${run.pair.fix_commit.slice(0, 7)}`
+		: "Fixed build’s change";
+	if (fix.upstream_text === "")
+		byId("upstream").replaceChildren(
+			element("span", "The fixed build does not change these files."),
+		);
+	else diffLines("upstream", fix.upstream_text);
+	byId("fix-turns").replaceChildren(
+		...list(fix.turns).map((t) =>
+			element(
+				"li",
+				[human(t.kind), human(t.reason), t.rule ? human(t.rule) : ""]
+					.filter(Boolean)
+					.join(" · "),
+			),
+		),
+	);
+}
+
+// One labelled video for the retake view, kept across redraws.
+function retakeVideo(id, url, label, poster) {
+	const box = byId(id);
+	const current = box.querySelector("video");
+	if (current?.getAttribute("src") === url) return;
+	if (!url) {
+		box.replaceChildren(element("span", "No video"));
+		return;
+	}
+	const media = element("video");
+	media.controls = true;
+	media.playsInline = true;
+	media.muted = true;
+	media.preload = "auto";
+	media.setAttribute("aria-label", label);
+	media.src = url;
+	if (poster) media.poster = poster;
+	box.replaceChildren(media);
+}
+
+function retakePanel({ run, fix }) {
+	const retake = fix?.retake;
+	byId("retake-before").closest("section").hidden = !retake;
+	if (!retake) return;
+	retakeVideo(
+		"retake-before",
+		asset(run.recording),
+		"Reporter recording on the bug build",
+	);
+	// The video starts while the page loads: its first frame is blank white.
+	// A frame after the first step stands in until playback begins.
+	const poster = asset((retake.screenshots ?? [])[0]);
+	retakeVideo(
+		"retake-after",
+		asset(retake.video),
+		"Foley's retake of the same steps on the patched build",
+		poster,
+	);
+	const value = list(fix.turns).findLast((t) => t.retake)?.retake?.value;
+	byId("retake-tag").textContent =
+		retake.status === "failure_gone"
+			? "Patched build · failure gone"
+			: human(retake.status);
+	byId("retake-note").textContent =
+		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value ?? "unavailable")}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+}
+
+byId("play-both").addEventListener("click", () => {
+	for (const media of document.querySelectorAll(".retake video")) {
+		media.currentTime = 0;
+		void media.play().catch(() => {});
+	}
+});
+
 // Recorded steps can arrive before their browser frames. Follow the newest capture.
 function latestCapture() {
 	return Math.max(
@@ -500,6 +666,8 @@ function draw(data) {
 	recording(run);
 	timeline(run);
 	evidence(data);
+	fixPanel(data);
+	retakePanel(data);
 	const index = follow
 		? latestCapture()
 		: moments.findIndex(

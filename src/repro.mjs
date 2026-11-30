@@ -2,7 +2,7 @@
 // context locked to the exact app origin. Model output is untrusted: only the
 // declared action set runs, by selector, and no model text is evaluated as
 // script. Page content is data. Success is decided only by checkPredicate.
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { checkPredicate, predicateValue } from "./predicate.mjs";
@@ -45,7 +45,9 @@ const SYSTEM = [
 	`were given, 0 <= x < ${VIEWPORT.width} and 0 <= y < ${VIEWPORT.height}. Prefer a CSS selector`,
 	"when the element has one; use pointer actions for what is drawn on a canvas.",
 	"failure_check_now is what the page shows now for the failure's subject; the failure",
-	"shows when it equals failure_to_show.observed. Keep acting with done false until it does,",
+	"shows when it equals failure_to_show.observed, and failure_check_available is true.",
+	"When failure_check_available is false, failure_check_now is null and the page could not be read.",
+	"Keep acting with done false until it does,",
 	"or until you have no other idea.",
 	"earlier_attempts lists earlier fresh-browser attempts: their actions and predicate_value,",
 	"what the page showed for the failure's subject. If they did not show the failure, try a",
@@ -338,12 +340,13 @@ function turnReason(output) {
 async function ask(run, page) {
 	// The app saves state on a debounce; the check value is read after it.
 	await page.waitForTimeout(SETTLE_MS);
-	const now = await predicateValue(page, run.predicate);
+	const read = await predicateValue(page, run.predicate);
 	const png = await capture(run, page, "observe");
 	// The frame lists the call records of its turn, when the caller names them.
 	const frame = run.screenshots.at(-1);
 	const text = JSON.stringify({
-		failure_check_now: now,
+		failure_check_now: read.available ? read.value : null,
+		failure_check_available: read.available,
 		...(run.reportTitle && { report_title: run.reportTitle }),
 		...(run.appNotes && { app_notes: run.appNotes }),
 		recorded_steps: run.steps,
@@ -478,9 +481,12 @@ async function attempt(run, browser, contextId, scripted) {
 		serviceWorkers: "block",
 		viewport: VIEWPORT,
 		deviceScaleFactor: 1,
+		...(run.video && {
+			recordVideo: { dir: join(run.runDir, ".video"), size: VIEWPORT },
+		}),
 	});
+	const page = await context.newPage();
 	try {
-		const page = await context.newPage();
 		await lockToOrigin(run, context, page);
 		const consoleErrors = []; // listened before navigation (console_error)
 		page.on("console", (message) => {
@@ -505,11 +511,12 @@ async function attempt(run, browser, contextId, scripted) {
 			consoleErrors,
 		});
 		await capture(run, page, "check");
-		const value = await predicateValue(page, run.predicate, { consoleErrors });
+		const read = await predicateValue(page, run.predicate, { consoleErrors });
 		run.attempts.push({
 			contextId,
 			observed,
-			predicate_value: value,
+			predicate_available: read.available,
+			...(read.available && { predicate_value: read.value }),
 			model_verdict: turns.verdict,
 			actions: turns.executed,
 			...(observed && { steps: turns.taken.map(asStep) }),
@@ -517,7 +524,45 @@ async function attempt(run, browser, contextId, scripted) {
 		return observed || turns.stopped;
 	} finally {
 		await context.close();
+		// The video is complete once its context closes.
+		if (run.video) {
+			await page.video().saveAs(join(run.runDir, run.video));
+			await rm(join(run.runDir, ".video"), { recursive: true, force: true });
+		}
 	}
+}
+
+// A browser that loads model-patched code runs with the Chromium sandbox
+// on. Playwright defaults sandboxing to false; a retake without it is
+// refused as retake_unconfined before any patched page is served. The
+// probe proves sandboxing itself took effect: a sandboxed load must work
+// while a plain browser failure is left to the caller's browser failure.
+export async function chromiumSandboxAvailable() {
+	if (process.env.FOLEY_DISABLE_CHROMIUM_SANDBOX === "1") return false;
+	const loads = async (sandboxed) => {
+		let browser;
+		try {
+			browser = await chromium.launch({
+				...(sandboxed && { chromiumSandbox: true }),
+				args: ["--disable-background-networking"],
+				env: browserEnv(),
+			});
+			const context = await browser.newContext();
+			const page = await context.newPage();
+			await page.goto("about:blank");
+			await page.evaluate(() => navigator.userAgent);
+			await context.close();
+			return true;
+		} catch {
+			return false;
+		} finally {
+			await browser?.close().catch(() => {});
+		}
+	};
+	if (await loads(true)) return true;
+	// No sandbox: false only when a plain browser would have loaded, so a
+	// missing browser stays a browser failure, not a confinement refusal.
+	return !(await loads(false));
 }
 
 export async function repro(
@@ -536,6 +581,11 @@ export async function repro(
 		reportTitle,
 		// The target's documented shortcuts and hints, sent as data.
 		appNotes,
+		// A file name in runDir for a video of the attempt (the retake).
+		video,
+		// True when the page is built from model-patched source: the launch
+		// must be sandboxed and refusal is typed, never unsandboxed.
+		sandboxed = false,
 	},
 ) {
 	const origin = new URL(appOrigin).origin;
@@ -554,6 +604,7 @@ export async function repro(
 		callEmber,
 		maxOutputTokens,
 		onProgress,
+		video,
 		reportTitle:
 			typeof reportTitle === "string" ? reportTitle.slice(0, 300) : undefined,
 		appNotes:
@@ -570,7 +621,16 @@ export async function repro(
 		record(run, { type: "stopped", reason });
 		return finishReplay(run);
 	}
+	if (sandboxed && !(await chromiumSandboxAvailable())) {
+		const error = new Error("retake_unconfined");
+		error.code = "retake_unconfined";
+		throw error;
+	}
+	// Test-only browser failure: exercises the retake's typed rejection.
+	if (process.env.FOLEY_FORCE_BROWSER_FAIL === "1")
+		throw new Error("forced browser failure for test: browser launch failed");
 	const browser = await chromium.launch({
+		...(sandboxed && { chromiumSandbox: true }),
 		args: ["--disable-background-networking"],
 		env: browserEnv(),
 	});

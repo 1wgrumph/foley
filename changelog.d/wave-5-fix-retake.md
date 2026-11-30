@@ -1,0 +1,4 @@
+- Fix and retake: after a kept test, Ember proposes a source patch (at most three search-and-replace edits, after up to four grep or read turns). Foley keeps it only when the kept test passes twice with it in the sandbox, the nearby target tests still pass, and a replay of the reproducing steps on a page built from the patched source no longer shows the failure. The replay is recorded as video and shown beside the reporter's recording on the replay page, with Ember's patch beside the upstream fix (`src/fix.mjs`, new `fix` stage).
+- `tools/isolate.sh` accepts test paths inside the target and a `vite-build` mode that writes only an empty output folder.
+- Fix-stage code anchors come from source files only, ranked by the predicate's identifiers; Markdown, snapshots and locale files are left out.
+- The offline demo shows one rejected patch and one verified patch with its retake.

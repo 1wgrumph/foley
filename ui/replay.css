@@ -683,3 +683,73 @@ footer.shell {
 		font-size: 17px;
 	}
 }
+.retake,
+.fix {
+	margin-top: 26px;
+}
+.retake .section-head,
+.fix .section-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+.retake-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	margin-top: 12px;
+}
+.retake-pair figure {
+	margin: 0;
+	border-radius: 6px;
+	overflow: hidden;
+	color: var(--panel-text);
+}
+.retake-pair figcaption {
+	display: flex;
+	justify-content: space-between;
+	font-weight: 600;
+}
+.play-both {
+	padding: 7px 14px;
+	border: 1px solid var(--ink);
+	border-radius: 4px;
+	background: var(--ink);
+	color: var(--paper);
+	font-weight: 600;
+}
+.fix h3 {
+	margin: 18px 0 6px;
+	font: 600 12px / 1.5 var(--mono);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--muted);
+}
+.diffs {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+}
+.diffs[hidden] {
+	display: none;
+}
+.diff .add {
+	color: #bbebc7;
+}
+.diff .del {
+	color: #ffc1b7;
+}
+.diff .hunk {
+	color: var(--hot);
+}
+.fix-turns {
+	padding-left: 22px;
+	font: 13px / 1.7 var(--mono);
+}
+@media (max-width: 700px) {
+	.retake-pair,
+	.diffs {
+		grid-template-columns: 1fr;
+	}
+}

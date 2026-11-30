@@ -12,6 +12,7 @@ import {
 	product,
 	proofCode,
 	readJson,
+	rightFix,
 	startChild,
 	temporary,
 	withApps,
@@ -113,6 +114,7 @@ test("TC-R06-1/observation", { timeout: 240000 }, async () => {
 		}),
 		modelReply(final([archiveAction])),
 		proveReply,
+		modelReply(rightFix),
 	];
 	const expected = [
 		{ action: "move", observation, reason },
@@ -153,7 +155,8 @@ test("TC-R06-1/observation", { timeout: 240000 }, async () => {
 					expected,
 					"Run must preserve replay action observation and reason",
 				);
-				for (const request of server.requests.slice(1, -1)) {
+				// The reproduction turns: after Watch, before the proof and the fix.
+				for (const request of server.requests.slice(1, -2)) {
 					const instructions = request.body.messages.find(
 						(message) => message.role === "system",
 					)?.content;

@@ -1,30 +1,47 @@
 # Foley submission
 
 This document holds the submission text, the three-minute demo script, and
-the judging rubric and event rules mapped to evidence in this repository.
-Every figure comes from the [README](../README.md) results, which name their
-source files.
+the official judging criteria, prizes and event rules mapped to evidence in
+this repository. Every figure comes from the [README](../README.md) results,
+which name their source files.
+
+The official criteria, prizes and due date below are from the organizer's
+page, read on 2026-11-30:
+<https://cerebralvalley.ai/e/muse-ember-hackathon/waiver>. The page gives no
+weights for the criteria. A submission needs a public GitHub repository, a
+3-minute demo video and a prompt/token trace, due 2026-12-02 21:00 ET.
 
 ## Submission text
 
-Foley takes the screen recording attached to a bug report and returns a
-reproduced failure, a regression test that fails on the bug and passes on the
-fix, and a replay page. The only model is Muse Ember (`muse-ember-1.0`)
-through the Meta Model API. Ember watches the recording, drives a browser by
-screenshot and pointer, and writes the test. Foley decides every verdict
-itself: a page check decides whether the failure showed, and a sandbox runs
-the test on the bug build and the fixed build.
+Foley closes the loop on a bug report that carries only a screen recording.
+Bug video in; a verified fix out. Muse Ember watches the recording, drives
+the app in a browser by screenshot and pointer until Foley's own page check
+sees the failure, writes a regression test that fails on the bug commit and
+passes on the fix commit, then searches the source and proposes a patch.
+Foley keeps the patch only on its own evidence: the kept test passes twice
+with it in a sandbox, the nearby target tests still pass, and a retake —
+the reporter's steps replayed on a page built from the patched source,
+recorded as video — no longer shows the failure. The replay page plays the
+reporter's recording beside that retake. The only model is Muse Ember
+(`muse-ember-1.0`) through the Meta Model API; Ember proposes at every
+stage, and Foley decides every verdict without the model.
 
-On Excalidraw issue 9852, Foley went from the reporter's 23.4 s recording to
-a Vitest test that fails on the bug commit and passes on the fix commit, in
-68 s for $0.007643. The test reaches the failing state through pointer and
-keyboard input only. Foley verified 6 of 10 unchanged runs on the final code;
-these pair runs use notes about Excalidraw written by a person. Two other
-real pairs did not verify, and the README states why. On a dated census of 50 Excalidraw
-bug reports with video, Foley observed the failure on 11 of 36 attempted
-issues. It kept no failing test for any of them, because census issues have
-no fixed build and Ember's tests did not show the failure. Total model spend
-for the event was $2.711697, under a $9.00 stop enforced in code.
+On Excalidraw issue 9852 (pressing E mid-line switches to the eraser), Foley
+went from the reporter's 23.4 s recording to a verified patch in 241 s for
+$0.017368 over 15 Ember calls. Ember's patch returns early from
+`actionToggleEraserTool`'s `perform` in `actionCanvas.tsx` while a linear
+element is being drawn; the upstream fix changes the same action's `keyTest`
+in the same file. Same action, different guard, checked by Foley and not
+reviewed by a person. Of 6 unchanged wave-5 runs that made calls, 2 reached
+a proof and both ended `patch_verified` with retake `failure_gone`; a 7th
+run was refused at the issue's $0.50 case cap before any call. Earlier, on
+the wave-4 code, 6 of 10 unchanged runs verified a proof. These pair runs
+use target notes written by a person, and the issue title itself says the
+eraser is reached "via shortcut". Two other real pairs did not verify. On a
+dated census of 50 Excalidraw bug reports with video, Foley observed the
+failure on 11 of 36 attempted issues and kept no test for any of them.
+Total model spend for the event was $2.809222, under a $9.00 stop enforced
+in code. The limit is $10.
 
 BRAN v0.4.0 (MIT OR Apache-2.0) is prior work, imported unchanged at the tag
 `baseline-bran-v0.4.0`. Everything after that tag was built during the event.
@@ -33,44 +50,71 @@ BRAN v0.4.0 (MIT OR Apache-2.0) is prior work, imported unchanged at the tag
 
 The owner records the screen. Open these before recording:
 
-- `out/demo/9852-repaired/replay.html`, the replay page of the 9852 demo run
-  (run 24, made after the review repair). It embeds the reporter's recording,
-  so it stays local and is not committed. `out/demo/9852/` is the earlier
-  demo run (run 18), whose test set state through the test API; do not use
-  it.
+- `out/demo/9852-fix-retake/replay.html`, the replay page of the wave-5 demo
+  run (9852 run 31, 2026-11-30). It embeds the reporter's recording, so it
+  stays local and is not committed. Do not use the older demo runs
+  (`out/demo/9852-repaired/`, run 24, proof only; `out/demo/9852/`, run 18,
+  whose test set state through the test API).
 - The census index, `out/backlog/index.html`, written by
   `tools/census-page.mjs`.
 - The repository's [README](../README.md) on GitHub.
 
 | Time | What the owner shows | What the owner says |
 | --- | --- | --- |
-| 0:00 | Excalidraw issue 9852 on GitHub: a report with only a video | A maintainer must watch the video, guess the steps and write a test before a fix can start. Foley does that from the recording |
-| 0:20 | Replay page, recording panel: play the reporter's recording | This is the input. Ember reads frames from it and returns steps and one failure condition: the active tool should stay `line`, and the recording shows `eraser` |
-| 0:45 | Replay page, replay panel: step through the screenshots and the action feed | Ember sees a screenshot each turn and answers with key presses and pointer clicks. Foley checks the page itself. Here it read `eraser` on the bug build. The same actions on the fixed build do not show it. When they do, Foley records a conflict and asks for no test |
-| 1:15 | Replay page, test panel: the Vitest test, bug FAIL and fixed PASS | Ember wrote this test in Excalidraw's own test runner. It draws with the pointer, picks the line tool, clicks two points and presses E, as the reporter did. It fails on the bug commit with `expected 'eraser' to be 'line'` and passes on the fix commit. Foley reran it with no model and no key: same result. A test that sets the state through the test API instead is refused |
-| 1:40 | Replay page, run cost panel; then README "One verified result" | This run made 3 model calls for $0.007643 in 68 s. The page shows that apart from the $0.353784 spent on this issue over all its runs. 6 of 10 unchanged runs verified on the final code. The four misses and the looser earlier counts are in the README |
-| 2:00 | Census index | The same pipeline on 50 real reports: 11 failures observed, 25 misses, 14 excluded for touch, pen, mobile, other platforms or private content. No census issue has a kept failing test, and the held-out set gave 1 of 8 on its blind run. These are the misses as well as the hit |
-| 2:30 | README, "Spend" and "Prior work and event work" | Total spend $2.711697, under a $9.00 stop in the code. BRAN v0.4.0 is prior work, unchanged; everything after the baseline tag was built this week. The offline demo runs with `npm run demo:offline` |
-| 2:55 | End | |
+| 0:00 | Excalidraw issue 9852 on GitHub: a report with only a video | A maintainer must watch the video, guess the steps, reproduce it, write a test and fix it. Foley takes the recording through all of that, and proves each step itself |
+| 0:20 | Replay page, recording panel: play the reporter's recording | This is the whole input. Ember reads frames from it and returns steps and one failure condition: the active tool should stay `line`, and the recording shows `eraser` |
+| 0:40 | Replay page, replay panel: the screenshots and action feed | Ember acts on screenshots with key presses and pointer clicks. Foley's page check, not the model, reads `eraser` on the bug build. The same actions must not show it on the fixed build |
+| 1:00 | Replay page, test panel: bug FAIL, fixed PASS | Ember wrote this Vitest test through pointer and keyboard input only. It fails on the bug commit with `expected 'eraser' to be 'line'` and passes on the fix commit. Foley reran it with no model and no key: same result |
+| 1:20 | **Replay page, Retake view: press Play both.** Left, the reporter's bug video; right, Foley's retake on Ember's patched build | Now Foley asks Ember to fix it. Ember greps and reads the source, then patches the eraser action. Foley keeps the patch only because the test passes twice, the nearby tests still pass, and this retake — the reporter's own steps on the patched build — ends with `line`, not `eraser`. The bug video and its retake, side by side |
+| 1:55 | Replay page, Fix section: Ember's patch beside the upstream fix, and the fix turns | Ember's guard returns early while a line is being drawn. Upstream changed the same action's key test instead. Same file, same action, different guard — and the first two patch rounds were rejected before this one passed. Checked by Foley, not reviewed by a person |
+| 2:20 | Replay page, run cost panel; README "Fix and Retake" | 15 Ember calls, $0.017368, 241 seconds, recording to verified patch. Two of six wave-5 runs got here; both patches verified. The seventh was refused at the issue's 50-cent cap before any call |
+| 2:40 | Census index, briefly | The same pipeline on 50 real reports observed 11 failures and kept no tests; two other pairs never verified. Every miss is in the README |
+| 2:55 | End | Total spend $2.809222 of the $10 limit, stopped at $9 in code. `npm run demo:offline` runs the whole loop, fix and retake included, with no key |
 
 Recorded runs are shown as recorded runs, not as live.
 
-## Rubric to evidence
+## Criteria to evidence
 
-| Criterion (weight) | Evidence |
-| --- | --- |
-| Impact (30) | README "One verified result" and "Results": 9852 verified in 68 s for $0.007643, 6 of 10 repeats on the final code; census of 50 with 11 failures observed and every miss listed in [`evidence/census-rows.json`](evidence/census-rows.json) |
-| Meta AI tooling (25) | Muse Ember is the only model (`src/ember.mjs`). It watches frames (`src/watch.mjs`), acts on screenshots with pointer actions (`src/repro.mjs`) and writes tests (`src/prove.mjs`). README "Measured Ember facts": video against frames token cost, the `max_completion_tokens` limit and reasoning effort, audio not usable, the repeated-request usage figure; native computer use measured against the loop. Trace: [`trace/9852/`](../trace/9852/) |
-| Technical depth (20) | [ARCHITECTURE.md](ARCHITECTURE.md) and [SAFETY.md](SAFETY.md): a page check instead of the model's verdict, fixed-build replay, a namespace sandbox for model-written tests (`tools/isolate.sh`), a reserve-before-send ledger under a lock, a resumable stage journal, a Rust adapter over BRAN (`foley-crates/bran-media-evidence`). Red and green test receipts in `logs/*.receipt.json` |
-| Demo (25) | The script above, built on `out/demo/9852-repaired/` and the census index. `npm run demo:offline` runs the whole pipeline offline from a fresh clone |
+The organizer's page (read 2026-11-30) names four criteria and gives no
+weights; ties break on Technicality.
+
+| Criterion | What the page asks | Evidence |
+| --- | --- | --- |
+| Technicality | How difficult the project is to recreate, whether it goes beyond the average hackathon project, and how much was built in a short time | Six stages over one governed Ember client: frame-based Watch, a Rust adapter over BRAN for code location, a screenshot-and-pointer browser loop with Foley's own page verdict, fixed-build replay to reject false reproductions, sandboxed test verification on both builds plus a model-free rerun, and a patch stage with bounded grep/read tool turns, edit checks, nearby-test runs and a video retake on a sandboxed Vite build of the patched source. Around that: a reserve-before-send spend ledger under a lock ($9.00 stop), a namespace sandbox for model-written code, a resumable stage journal, core-proof digests, and measured Ember protocol facts (frames against video, reasoning-effort limits, audio, native computer use measured head-to-head). See [ARCHITECTURE.md](ARCHITECTURE.md), [SAFETY.md](SAFETY.md), README "Measured Ember facts" |
+| Creativity | How creative the project is and whether it is something new | Foley treats the bug reporter's video as the specification and adds the step code agents usually skip: proving the fix by re-shooting the scene. The Retake view plays the reporter's recording beside Foley's replay of the same steps on Ember's patched build, and the patch is kept only when the failure is gone on screen and on the page check. Ember proposes everything; Foley believes nothing it has not run |
+| Demo | Whether the demo is impressive, well engineered and working | The script above, peaked on the Retake view and Ember's patch beside the upstream fix, from a recorded run whose trace is committed ([`trace/9852/`](../trace/9852/)). `npm run demo:offline` runs the full loop — watch, reproduce, prove, fix, retake — from a fresh clone with no key and no network, including one rejected patch before the verified one |
+| Potential | Whether the project points toward new uses of Muse Ember's coding, tool-calling and agentic capabilities | One model does four different agentic jobs in one pipeline: perception over sampled frames, tool-calling against a live browser (screenshots in, typed pointer and keyboard actions out), test authoring inside the target's own runner, and source repair through grep/read/patch turns with rejections fed back. Each job is bounded by a deterministic check, which is the shape that lets the same pattern run unattended over a backlog: the census already runs it over 50 real reports for cents each |
+
+## Prize fit
+
+- **Best Frontier Build ($2,500)** — "the most impressive, technically
+  ambitious or unexpected project built with Muse Ember". Foley is the
+  ambitious entry: a closed loop from a stranger's bug video to a verified
+  source patch and a re-shot proof video, with the model acting in a
+  browser, writing tests and calling grep/read tools. The model writes
+  the patched app; Foley's page check, sandboxed tests and retake decide
+  whether it is kept. The retake — the reporter's video answered by
+  Foley's own recording of the same steps on the patched build — is the
+  unexpected part.
+- **Scale the Real World ($2,500)** — "solving a real, messy problem at a
+  scale, speed, or unit cost that only works because of Ember". The messy
+  problem is real: maintainers receive bug reports as bare screen
+  recordings and must re-create the failure by hand before any fix can
+  start. Foley does that re-creation unattended for $0.017368 and 241 s on
+  the demo issue, and ran a dated census of 50 real reports, observing 11
+  failures, within a total event spend of $2.809222 — unit costs that only
+  work at Ember's prices ($0.10/$0.50 per million tokens) with prompt
+  caching. Honestly bounded: one application so far (Excalidraw), notes
+  written by a person, no census test kept yet, and patches checked by
+  Foley rather than reviewed by a person. The README states every limit.
 
 ## Event rules to evidence
 
 | Rule | How the repository meets it |
 | --- | --- |
 | The product's AI uses only `muse-ember-1.0` through the Meta Model API | `src/ember.mjs` holds the only network call; host and model are constants, and another model is refused before any connection (test `TC-R03-1` in `test/ember/`). `tools/check-public.mjs` lists the network hosts named in runtime source and fails on any other model provider |
-| Total model spend at most $10 | $2.711697 in total ([`evidence/spend-summary.json`](evidence/spend-summary.json), from `node bin/foley.mjs spend`). `src/ember.mjs` stops at $9.00 and reserves each request's priced upper bound before it is sent |
+| Total model spend at most $10 | $2.809222 in total ([`evidence/spend-summary.json`](evidence/spend-summary.json), from `node bin/foley.mjs spend`). `src/ember.mjs` stops at $9.00 and reserves each request's priced upper bound before it is sent. Issue 9852's seventh wave-5 run shows the governor working: refused at the issue's $0.50 case cap before any call |
 | Only event work is demonstrated; prior work is identified | `vendor/bran/` is BRAN v0.4.0, unchanged at tag `baseline-bran-v0.4.0`; `git diff --exit-code baseline-bran-v0.4.0 -- vendor/bran` prints nothing. README "Prior work and event work" and [NOTICE](../NOTICE) |
 | The repository is public | `node tools/check-public.mjs --tree .` and `gitleaks detect --no-banner --redact` pass before each push. Reporters' recordings are referenced by URL and SHA-256 only and are never committed |
-| Prompt and token trace | [`trace/9852/`](../trace/9852/): `summary.json` (3 calls, 33,541 input and 8,575 output tokens, $0.007643), `calls.json` (each request as sent, with its prompt as text and images as SHA-256 digests) and `replies.json` (each validated reply, the kept test and both runner outputs). It records 9852 run 24, which is the demo run, and is written by `tools/export-trace.mjs` from that run's own call records. `tools/check-public.mjs` fails on a home path, a key shape or inline media in it. The `out/prompts/` folder itself is never committed |
+| Prompt and token trace | [`trace/9852/`](../trace/9852/): `summary.json` (15 calls, 49,808 input tokens of which 45,076 cached, 24,400 output tokens, $0.017368, verdict `proof_verified`), `calls.json` (each request as sent, with its prompt as text and images as SHA-256 digests) and `replies.json` (each validated reply, the kept test, both runner outputs, the fix record and the patch). It records 9852 run 31, labelled `9852-fix-retake`, which is the demo run, and is written by `tools/export-trace.mjs` from that run's own call records. `tools/check-public.mjs` fails on a home path, a key shape or inline media in it. The `out/prompts/` folder itself is never committed |
 | Setup steps | README "Reproduce", run from a fresh clone (`logs/S7-RETURN.md`) |

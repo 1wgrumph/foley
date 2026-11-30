@@ -37,6 +37,9 @@ export function makeStages(callEmber) {
 		async prove() {
 			return { status: "verified" };
 		},
+		async fix() {
+			return { status: "not_applicable" };
+		},
 		async report() {
 			return { status: "ok" };
 		},

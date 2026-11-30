@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import {
 	createReadStream,
 	existsSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 } from "node:fs";
@@ -21,23 +22,33 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+	dirname,
+	extname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+} from "node:path";
 import { renderReplay } from "../ui/render.mjs";
 import { runOne } from "./backlog.mjs";
 import { callEmber } from "./ember.mjs";
+import { fix } from "./fix.mjs";
 import { locate } from "./locate.mjs";
 import { prove, RUNNERS, serveBuild } from "./prove.mjs";
 import { report } from "./report.mjs";
 import { repro } from "./repro.mjs";
 import {
 	checkCoreProof,
+	fixArtifacts,
 	requiredArtifacts,
 	validateRun,
 	verdictAfterProve,
 } from "./run-schema.mjs";
+import { targetProfile } from "./target-profile.mjs";
 import { inspect, watch } from "./watch.mjs";
 
-export const STAGES = ["watch", "locate", "repro", "prove", "report"];
+export const STAGES = ["watch", "locate", "repro", "prove", "fix", "report"];
 const BOUNDS = new URL("../fixtures/ember/bounds.json", import.meta.url);
 const UI_PAGE = new URL("../ui/dist/replay.html", import.meta.url);
 const TOOLS = ["git", "ffmpeg", "ffprobe", "cargo", "unshare", "flock"];
@@ -263,7 +274,6 @@ export function preflight(options) {
 
 const PAIRS = "fixtures/pairs/pairs.json";
 const SHA1 = /^[0-9a-f]{40}$/;
-const PAIR_MEMORY_MIB = 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 function readPairJson(path, missing) {
@@ -312,12 +322,6 @@ const headOf = (dir) => {
 	}
 };
 
-// Test-API calls that set state directly; prove refuses a test that uses one.
-const validRefusedCalls = (calls) =>
-	Array.isArray(calls) &&
-	calls.length <= 32 &&
-	calls.every((c) => typeof c === "string" && c !== "" && c.length <= 64);
-
 // One side of a pair: its single receipt build, its checkout at the manifest
 // commit with no tracked changes, and its built page inside that checkout.
 function pairSide({ folder, root, builds, side, commit }) {
@@ -358,23 +362,19 @@ function pairSide({ folder, root, builds, side, commit }) {
 export function pairOptions(issue) {
 	if (!Number.isSafeInteger(issue) || issue <= 0)
 		throw new Refusal("bad_argument", "--pair must be a positive integer");
+	const profile = targetProfile(issue);
 	const manifest = readPairJson(PAIRS, "pair_missing");
 	if (manifest?.schema !== "foley.pairs/1" || !Array.isArray(manifest.pairs))
 		throw new Refusal("pair_invalid", `${PAIRS} is not foley.pairs/1`);
 	const pair = manifest.pairs.find((p) => p?.issue === issue);
 	if (!pair) throw new Refusal("pair_missing", `issue ${issue} is not a pair`);
 	const runner = pair.runner ?? "vitest";
-	const memory = pair.memory_mib;
-	const refused = manifest.refused_test_calls ?? [];
 	const valid =
-		validRefusedCalls(refused) &&
 		httpsUrl(pair.url) &&
 		SHA1.test(pair.bug_commit ?? "") &&
 		SHA1.test(pair.fix_commit ?? "") &&
 		SHA256.test(pair.recording?.sha256 ?? "") &&
-		Object.hasOwn(RUNNERS, runner) &&
-		(memory === undefined ||
-			(Number.isSafeInteger(memory) && memory >= 256 && memory <= 8192));
+		Object.hasOwn(RUNNERS, runner);
 	if (!valid) throw new Refusal("pair_invalid", `pair ${issue} is malformed`);
 	const root = join(out(), "pairs", String(issue));
 	if (!existsSync(root))
@@ -398,19 +398,15 @@ export function pairOptions(issue) {
 		issue,
 		issueUrl: pair.url,
 		reportTitle: pair.title,
-		testNotes:
-			typeof manifest.test_notes === "string" ? manifest.test_notes : undefined,
-		appNotes:
-			typeof manifest.app_notes === "string" ? manifest.app_notes : undefined,
-		refusedTestCalls: refused,
+		testNotes: profile.testNotes,
+		appNotes: profile.appNotes,
+		refusedTestCalls: profile.refusedTestCalls,
 		revision: pair.bug_commit,
 		runner,
 		target: resolved.bug.checkout,
 		fixedTarget: resolved.fixed.checkout,
 		pageDirs: [resolved.bug.page, resolved.fixed.page],
-		// A real target's Vitest needs more than prove's 256 MiB default; pairs
-		// default to 1024 MiB, as test/pairs/prove-pair.mjs does.
-		memoryMiB: memory ?? PAIR_MEMORY_MIB,
+		memoryMiB: profile.memoryMiB,
 		recordingSha256: pair.recording.sha256,
 		pair: { issue, bug_commit: pair.bug_commit, fix_commit: pair.fix_commit },
 	};
@@ -565,7 +561,8 @@ async function attributedCall(ctx, stage, args) {
 		["reproduced", "not_reproduced"].includes(reply.output?.verdict) &&
 		reply.output.verdict;
 	for (const callId of callIds) {
-		if (stage !== "prove") ctx.run.call_rounds[callId] = ctx.run.round;
+		if (!["prove", "fix"].includes(stage))
+			ctx.run.call_rounds[callId] = ctx.run.round;
 		if (verdict) ctx.run.call_verdicts[callId] = verdict;
 	}
 	await ctx.publish();
@@ -641,6 +638,7 @@ function rebuildEvents(run, replay) {
 			...of("watch").map((c) => callEvent(c)),
 			...(replay ? reproEvents(replay, of("repro")) : []),
 			...of("prove").map((c) => callEvent(c)),
+			...of("fix").map((c) => callEvent(c)),
 		],
 	};
 }
@@ -795,10 +793,7 @@ const readablePredicate = (replay, predicate) =>
 	!replay.observed &&
 	!replay.attempts.some((a) => a.observed_before) &&
 	!replay.attempts.some((a) => a.predicate_value === predicate?.expected) &&
-	replay.attempts.some(
-		(a) =>
-			a.predicate_value !== undefined && a.predicate_value !== "unavailable",
-	);
+	replay.attempts.some((a) => a.predicate_available === true);
 
 function reproductionFeedback(run, replay) {
 	const last = replay.events.findLast((e) => e.observation)?.observation;
@@ -817,7 +812,10 @@ function reproductionFeedback(run, replay) {
 			predicate_held_before: replay.attempts.some((a) => a.observed_before),
 			attempts: replay.attempts.map((a) => ({
 				observed: a.observed,
-				predicate_value_after: a.predicate_value,
+				predicate_available: a.predicate_available,
+				...(a.predicate_available && {
+					predicate_value_after: a.predicate_value,
+				}),
 				model_verdict: a.model_verdict,
 				actions: a.actions,
 			})),
@@ -854,6 +852,63 @@ async function checkedOnFixed(ctx, replay) {
 		`${JSON.stringify(checked, null, 2)}\n`,
 	);
 	return checked;
+}
+
+// The bug page a retake starts from: a pair's built page, whose app folder
+// (the page is <app>/build) the target's own Vite can rebuild, a target that
+// is itself a static page, a root-level Vite app, or the app folder a
+// non-pair Vite target keeps (for example excalidraw-app with no root
+// index.html).
+export function pageBuildOf(o) {
+	if (!o.pageDirs) {
+		const vite = existsSync(join(o.target, "node_modules", "vite"));
+		if (existsSync(join(o.target, "index.html")))
+			return vite ? { pageDir: o.target, appDir: "." } : { pageDir: o.target };
+		if (!vite) return null;
+		let names;
+		try {
+			names = readdirSync(o.target, { withFileTypes: true })
+				.filter((entry) => entry.isDirectory())
+				.map((entry) => entry.name)
+				.sort();
+		} catch {
+			return null;
+		}
+		for (const name of names)
+			if (existsSync(join(o.target, name, "index.html")))
+				return { pageDir: join(o.target, name), appDir: name };
+		return null;
+	}
+	const app = dirname(relative(o.target, o.pageDirs[0]));
+	const vite = existsSync(join(o.target, "node_modules", "vite"));
+	return {
+		pageDir: o.pageDirs[0],
+		...(vite && { appDir: app }),
+	};
+}
+
+// What run.json keeps of fix.json: the outcome and the paths of its files.
+function fixSummary(result) {
+	const retake = result.retake;
+	return {
+		status: result.status,
+		...(result.reason && { reason: result.reason }),
+		...(result.summary && { summary: result.summary }),
+		rounds: result.rounds.length,
+		...(result.patch && {
+			patch: result.patch,
+			files: result.files.map((f) => f.path),
+		}),
+		...(result.upstream && { upstream: result.upstream }),
+		...(retake?.video && {
+			retake: {
+				status: retake.status,
+				video: retake.video,
+				replay: retake.replay,
+				screenshots: retake.screenshots,
+			},
+		}),
+	};
 }
 
 // Takes one Watch document as the run's steps, predicate and notes together,
@@ -1017,6 +1072,45 @@ const STAGE_FNS = {
 			...(result.red_output ? [result.red_output] : []),
 		]);
 		return committed(ctx, "prove", result.status);
+	},
+	// A patch for a kept test, checked by Foley, and its retake (src/fix.mjs).
+	async fix(ctx) {
+		const { o, runDir, run } = ctx;
+		if (!run.test) return committed(ctx, "fix", "not_applicable");
+		const proof = JSON.parse(
+			await readFile(join(runDir, "proof.json"), "utf8"),
+		);
+		const replayed = await readFile(join(runDir, "replay.json"), "utf8")
+			.then((text) => JSON.parse(text).reproduced_steps)
+			.catch(() => undefined);
+		const result = await fix(
+			{
+				steps: Array.isArray(replayed) ? replayed : run.steps,
+				predicate: run.predicate,
+				anchors: run.anchors,
+				test: await readFile(join(runDir, run.test.path), "utf8"),
+				bugOutput: proof.red_output
+					? await readFile(join(runDir, proof.red_output), "utf8")
+					: proof.attempts.at(-1)?.bug?.output,
+			},
+			{
+				runDir,
+				targetDir: o.target,
+				targetRevision: o.revision,
+				fixedTargetDir: o.fixedTarget,
+				fixedBuild: proof.rerun_without_ember?.fixed ?? null,
+				runner: o.runner,
+				...(o.memoryMiB && { memoryMiB: o.memoryMiB }),
+				callEmber: ctx.ember("fix"),
+				caseId: ctx.caseId,
+				caseBudget: o.caseBudget,
+				...(o.reportTitle && { reportTitle: o.reportTitle }),
+				pageBuild: pageBuildOf(o),
+			},
+		);
+		run.fix = fixSummary(result);
+		await ctx.artifacts("fix", fixArtifacts(run.fix));
+		return committed(ctx, "fix", result.status);
 	},
 	async report(ctx) {
 		await finish(ctx, verdictAfterProve(ctx.run.stages.prove));

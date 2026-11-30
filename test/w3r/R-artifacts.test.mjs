@@ -17,6 +17,7 @@ import {
 	product,
 	readJson,
 	readLines,
+	rightFix,
 	runCommand,
 	sha256,
 	temporary,
@@ -43,7 +44,12 @@ const readIfPresent = (path) => (existsSync(path) ? readJson(path) : null);
 // W3-08: an owned directory collision prevents publishing the report file.
 test("TC-R09-1/report-error-not-complete", settings, async () => {
 	await scenario(
-		[watchReply, reproReply, { ...proveReply, hold: true }],
+		[
+			watchReply,
+			reproReply,
+			{ ...proveReply, hold: true },
+			modelReply(rightFix),
+		],
 		async (ctx) => {
 			const child = ctx.start(ctx.backlogArgs);
 			await ctx.server.waitForRequests(3, 60000);
@@ -63,7 +69,7 @@ test("TC-R09-1/report-error-not-complete", settings, async () => {
 			assertExit(await ctx.start(ctx.backlogArgs).done, 0);
 			assert.equal(
 				ctx.server.requests.length,
-				3,
+				4,
 				"Report repair repeated completed model stages",
 			);
 			assert.equal(ctx.readReport()[0].status, "proof_verified");
@@ -525,14 +531,14 @@ test("TC-R06-7/watch-round", settings, async () => {
 		predicate: { ...archive.predicate, observed: "Ready" },
 	});
 	await scenario(
-		[holdsBefore, watchReply, reproReply, proveReply],
+		[holdsBefore, watchReply, reproReply, proveReply, modelReply(rightFix)],
 		async (ctx) => {
 			assertExit(await ctx.start(ctx.runArgs).done, 0);
 			assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
 			const run = ctx.readRun();
 			assert.deepEqual(
 				run.model_calls.map((call) => call.stage),
-				["watch", "watch", "repro", "prove"],
+				["watch", "watch", "repro", "prove", "fix"],
 			);
 			const feedback = ctx.server.requests[1].body.messages[1].content.find(
 				(part) => part.type === "text" && part.text.startsWith("Earlier round"),
@@ -632,4 +638,161 @@ test("TC-R09-1/failing-test-no-control", settings, async () => {
 		const page = readFileSync(join(ctx.runDir, "replay.html"), "utf8");
 		assert.match(page, /failing_test_no_control/);
 	});
+});
+
+// W5-05: a claimed verified patch must be backed by fix.json, the stage
+// manifest and the retake replay; digest-consistent tampering must not pass.
+test("TC-FIX-7/patch-unsupported", settings, async () => {
+	const checkCoreProof = await product("src/run-schema.mjs", "checkCoreProof");
+	await scenario(
+		[watchReply, reproReply, proveReply, modelReply(rightFix)],
+		async (ctx) => {
+			assertExit(await ctx.start(ctx.runArgs).done, 0);
+			assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
+			const run = ctx.readRun();
+			assert.equal(run.fix.status, "patch_verified");
+			assert.equal(run.fix.retake.status, "failure_gone");
+			const changes = {
+				// The fix stage is dropped from the manifest and its artifacts are
+				// dropped from the inventory: still a verified-patch claim.
+				omitStage: ({ manifest, drop, update }) => {
+					delete manifest.stages.fix;
+					update("run.json", (record) => {
+						const stages = { ...record.stages };
+						delete stages.fix;
+						return { ...record, stages };
+					});
+					for (const path of [
+						"fix.json",
+						"fix/patch.diff",
+						"fix/upstream.diff",
+						"fix/retake/retake.webm",
+						"fix/retake/replay.json",
+					])
+						drop(path);
+					for (const path of run.fix.retake.screenshots ?? []) drop(path);
+				},
+				stageRejected: ({ manifest, update }) => {
+					manifest.stages.fix = "patch_rejected";
+					update("run.json", (record) => ({
+						...record,
+						stages: { ...record.stages, fix: "patch_rejected" },
+					}));
+				},
+				unchangedDigest: ({ update }) =>
+					update("fix.json", (record) => ({
+						...record,
+						files: record.files.map((file) => ({
+							...file,
+							sha256_after: file.sha256_before,
+						})),
+					})),
+				retakePath: ({ update }) =>
+					update("fix.json", (record) => ({
+						...record,
+						rounds: record.rounds.map((round, index) =>
+							index === record.rounds.length - 1
+								? {
+										...round,
+										retake: {
+											...round.retake,
+											video: "fix/retake/other.webm",
+										},
+									}
+								: round,
+						),
+					})),
+				replayObserved: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						observed: true,
+					})),
+				replayValue: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						attempts: replay.attempts.map((attempt) => ({
+							...attempt,
+							predicate_value: "Not archived",
+						})),
+					})),
+			};
+			const accepted = [];
+			for (const [name, change] of Object.entries(changes))
+				if (await variant(ctx, checkCoreProof, name, change))
+					accepted.push(name);
+			assert.deepEqual(
+				accepted,
+				[],
+				"Digest-consistent patch tampering counted as verified proof",
+			);
+		},
+	);
+});
+
+// W5-05: stage results and the run summary must agree in both directions,
+// and the retake evidence rejects failed actions.
+test("TC-FIX-8/patch-unsupported-extra", settings, async () => {
+	const checkCoreProof = await product("src/run-schema.mjs", "checkCoreProof");
+	await scenario(
+		[watchReply, reproReply, proveReply, modelReply(rightFix)],
+		async (ctx) => {
+			assertExit(await ctx.start(ctx.runArgs).done, 0);
+			assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
+			const run = ctx.readRun();
+			assert.equal(run.fix.status, "patch_verified");
+			const changes = {
+				// Stages claim patch_verified but the run has no fix record.
+				stageWithoutFix: ({ drop, update }) => {
+					update("run.json", (record) => {
+						const { fix: _fix, ...rest } = record;
+						return rest;
+					});
+					for (const path of [
+						"fix.json",
+						"fix/patch.diff",
+						"fix/upstream.diff",
+						"fix/retake/retake.webm",
+						"fix/retake/replay.json",
+					])
+						drop(path);
+					for (const path of run.fix.retake.screenshots ?? []) drop(path);
+				},
+				// The retake replay records a failed step the live accept
+				// would have rejected.
+				replayFailedAction: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{ type: "action_error", action: "click", t_s: 1 },
+						],
+					})),
+				replayBlockedAction: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{ type: "blocked", action: "click", reason: "origin", t_s: 1 },
+						],
+					})),
+				replayDroppedAction: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{ type: "dropped_action", action: "evaluate", t_s: 1 },
+						],
+					})),
+			};
+			const accepted = [];
+			for (const [name, change] of Object.entries(changes))
+				if (await variant(ctx, checkCoreProof, name, change))
+					accepted.push(name);
+			assert.deepEqual(
+				accepted,
+				[],
+				"Stage/fix disagreement or failed retake action counted as verified proof",
+			);
+		},
+	);
 });

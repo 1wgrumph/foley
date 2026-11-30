@@ -12,7 +12,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { STATUSES, verdictAfterProve } from "./run-schema.mjs";
 
-const STAGES = ["watch", "locate", "repro", "prove", "report"];
+const STAGES = ["watch", "locate", "repro", "prove", "fix", "report"];
 const MAX_RUNS_PER_STAGE = 2; // the first run plus one rerun after an interruption
 const INVALID = Symbol("invalid state");
 
@@ -43,10 +43,14 @@ function validCensus(census) {
 	);
 }
 
+// A journal written before the fix stage existed lists the stages without it.
+const LEGACY_STAGES = STAGES.filter((name) => name !== "fix");
+
 function validState(s, issue) {
+	const order = s?.completed?.includes?.("fix") ? STAGES : LEGACY_STAGES;
 	const prefix =
 		Array.isArray(s?.completed) &&
-		s.completed.every((name, i) => name === STAGES[i]);
+		s.completed.every((name, i) => name === order[i]);
 	return (
 		s?.schema === "foley.backlog-state/1" &&
 		s.issue === issue &&

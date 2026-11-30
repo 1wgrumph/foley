@@ -34,6 +34,7 @@ import {
 	runIssue,
 } from "../src/run.mjs";
 import { writeSpendSummary } from "../src/run-schema.mjs";
+import { targetProfile } from "../src/target-profile.mjs";
 
 const HELP = `usage: foley <command> [options]
 
@@ -180,7 +181,10 @@ async function run([issue, ...extra], v) {
 			o.appOrigin = page.origin;
 		}
 		const result = await runIssue(o);
-		console.log(`issue ${o.issue}: ${result.verdict} (out/runs/${o.issue}/)`);
+		const patch = result.fix ? `, ${result.fix.status}` : "";
+		console.log(
+			`issue ${o.issue}: ${result.verdict}${patch} (out/runs/${o.issue}/)`,
+		);
 		return result.verdict === "proof_verified" ? 0 : 1;
 	} finally {
 		await live?.close().catch(() => {});
@@ -245,16 +249,21 @@ async function processCensus(census, v, { total, perIssue, population }) {
 	const mediaDir = insideCwd(v["media-dir"] ?? "media/cache", "--media-dir");
 	const maxIssues =
 		v["max-issues"] === undefined ? undefined : integer(v["max-issues"]);
+	const profile = targetProfile();
 	const base = preflight({
 		...common(v),
 		caseBudget: perIssue,
 		revision: census.target_revision,
 		issue: 1,
 		fixture: v.fixture,
+		...profile,
 	});
 	const eligible = (census.candidates ?? []).filter(
 		(c) => c.status === "eligible_not_attempted",
 	);
+	const profiles = new Map();
+	for (const c of eligible.slice(0, maxIssues ?? eligible.length))
+		profiles.set(c.issue, targetProfile(c.issue));
 	const recordings = new Map();
 	for (const c of eligible.slice(0, maxIssues ?? eligible.length))
 		recordings.set(c.issue, await cachedMedia(c, mediaDir));
@@ -268,6 +277,7 @@ async function processCensus(census, v, { total, perIssue, population }) {
 	const unlock = await lockRun();
 	const options = async (c) => ({
 		...base,
+		...(profiles.get(c.issue) ?? targetProfile(c.issue)),
 		caseBudget: await caseBudget(c.issue),
 		issue: c.issue,
 		issueUrl: c.url,

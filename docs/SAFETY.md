@@ -107,6 +107,45 @@ model call. If the failure shows there too after the Watch rounds are used up,
 the reproduction is recorded as `fixed_build_conflict`, no test is asked for
 and the issue is an `attempted_miss`.
 
+## Model-written patches
+
+`src/fix.mjs` asks Ember for a source patch only after a kept test. A patch is
+untrusted text and never touches the target checkout.
+
+- **Edits are checked before use.** At most 3 edits. Each names a tracked
+  file inside the target, with no absolute, parent or hidden path segment and
+  no symlink. Only source files qualify (`isSourceFile` in `src/locate.mjs`):
+  never a test, snapshot, fixture, locale, lockfile, configuration or
+  documentation file. Each search text occurs exactly once in its file;
+  search and replace are at most 4,000 characters; a reply with a credential
+  shape is refused. A refusal names the rule and the edit's position and
+  never quotes the rejected value.
+- **Applied only in the overlay.** The patched files and the kept test form
+  the sandbox's candidate layer over the read-only target, as for a test.
+- **Grep and read turns** return at most 20 lines, or one excerpt, from
+  tracked source files of the target.
+- **Kept only on Foley's evidence.** The kept test must pass twice with the
+  patch; the nearby target tests (at most 3: those that name a patched
+  module, then those beside one) that pass on the bug build must still pass;
+  and the retake must show the expected value and not the failure. A page
+  that shows neither is `retake_inconclusive`, not a pass.
+- **The patched page.** When the bug page serves each patched file unchanged
+  from the source (a static page, such as the fixture app), the patched page
+  is the bug page's tracked public assets with the patch applied (never a
+  private local file or a test). Otherwise the target's own Vite builds the
+  app in `tools/isolate.sh` (`vite-build`), as for the Excalidraw pairs:
+  the same namespaces, empty environment and no network, with one empty
+  host folder bound writable for the output. With neither, the patch is
+  rejected as `retake_unavailable`. The page is then served on loopback
+  and driven by the scripted browser under the origin lock below, in
+  Chromium's sandbox: the retake launches with `chromiumSandbox: true`,
+  the probe proves a sandboxed load works before any patched page is
+  served, and a retake that cannot be confined is refused as
+  `retake_unconfined` and never run unsandboxed.
+- **Checked again at the end.** `checkCoreProof` returns `patch_unsupported`
+  when the run claims a verified patch that the accepted round's records in
+  `fix.json` do not support.
+
 ## Browser origin lock
 
 `src/repro.mjs` drives Chromium through Playwright, in a fresh browser context
@@ -166,11 +205,12 @@ Foley grants itself no right to republish them.
 | Accept a path outside the working directory (`outside_working_tree`) | `src/run.mjs` |
 | Start while another run holds the lock (`run_active`) | `src/run.mjs` |
 | Resume an issue with a different recording, revision, runner or fixture mode (`resume_mismatch`) | `bin/foley.mjs`, `src/backlog.mjs` |
-| Keep, show or send back to the model any model text that looks like a credential, or quote a rejected value in a re-ask (`malformed_output`) | `src/run-schema.mjs`, `src/watch.mjs`, `src/repro.mjs`, `src/text-safety.mjs` |
+| Keep, show or send back to the model any model text that looks like a credential, or quote a rejected value in a re-ask (`malformed_output`) | `src/run-schema.mjs`, `src/watch.mjs`, `src/repro.mjs`, `src/fix.mjs`, `src/text-safety.mjs` |
 | Run a generated test that uses a refused state-setting call (`seeds_state`) | `src/prove.mjs` |
 | Count a reproduction that the fixed build also shows (`fixed_build_conflict`) | `src/run.mjs`, `src/run-schema.mjs` |
 | Make a native computer-use call without a case budget | `src/ember.mjs` |
-| Run model-written code outside the sandbox (`refused_isolation`) | `src/prove.mjs` |
+| Run model-written code outside the sandbox (`refused_isolation`) | `src/prove.mjs`, `src/fix.mjs` |
+| Apply a model-written patch to the target checkout, or keep a patch the kept test, the nearby tests or the retake does not support (`patch_rejected`, `patch_unsupported`) | `src/fix.mjs`, `src/run-schema.mjs` |
 | Post anything to GitHub | No write client exists; `src/report.mjs` writes a local file |
 | Serve the live page on anything other than IPv4 loopback, or serve a file outside the run folder | `src/live.mjs` |
 

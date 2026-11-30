@@ -192,6 +192,66 @@ function validReplay(r) {
 	);
 }
 
+// The fix stage's record on the run document (src/fix.mjs): outcome, patch and
+// retake files. A verified patch names its diff.
+const FIX_STATUSES = new Set([
+	"patch_verified",
+	"patch_rejected",
+	"refused_isolation",
+]);
+const RETAKE_STATUSES = new Set([
+	"failure_gone",
+	"shows_failure",
+	"inconclusive",
+	"page_build_failed",
+	"unavailable",
+	"unconfined",
+	"browser_failed",
+	"navigation_failed",
+	"video_failed",
+]);
+const paths = (v) => Array.isArray(v) && v.length <= 200 && v.every(insideRun);
+const validRetake = (r) =>
+	isObject(r) &&
+	RETAKE_STATUSES.has(r.status) &&
+	insideRun(r.video) &&
+	insideRun(r.replay) &&
+	paths(r.screenshots);
+function validFix(f) {
+	return (
+		isObject(f) &&
+		FIX_STATUSES.has(f.status) &&
+		optional(f.reason, isText) &&
+		optional(f.summary, (v) => isBounded(v) && !hasCredentialShape(v)) &&
+		isCount(f.rounds) &&
+		optional(f.patch, insideRun) &&
+		optional(f.upstream, insideRun) &&
+		optional(f.files, paths) &&
+		optional(f.retake, validRetake) &&
+		(f.status !== "patch_verified" ||
+			(insideRun(f.patch) &&
+				Array.isArray(f.files) &&
+				f.files.length > 0 &&
+				isText(f.summary) &&
+				!hasCredentialShape(f.summary) &&
+				isObject(f.retake) &&
+				f.retake.status === "failure_gone"))
+	);
+}
+
+/** The fix stage's files in a run folder, from its record on the run document. */
+export const fixArtifacts = (fix) =>
+	isObject(fix)
+		? [
+				"fix.json",
+				fix.patch,
+				fix.upstream,
+				fix.retake?.video,
+				fix.retake?.replay,
+				...(fix.retake?.screenshots ?? []),
+			].filter(Boolean)
+		: [];
+
 export function validateRun(run) {
 	if (!isObject(run) || run.schema !== "foley.run/1") return false;
 	const anchor = (a) =>
@@ -218,7 +278,8 @@ export function validateRun(run) {
 		nullable(run.test, test) &&
 		nullable(run.verdict, (v) => STATUSES.has(v)) &&
 		isCount(run.cost_micro_usd) &&
-		nullable(run.error, (v) => typeof v === "string")
+		nullable(run.error, (v) => typeof v === "string") &&
+		optional(run.fix, validFix)
 	);
 }
 
@@ -307,6 +368,7 @@ export function requiredArtifacts(run, stages, replay) {
 					: []),
 				has("prove") && "proof.json",
 				run?.test?.path,
+				...fixArtifacts(run?.fix),
 				"comment.md",
 				"run.json",
 				"replay.html",
@@ -358,6 +420,104 @@ function verifiedSemantics(manifest, run, replay, proof, test) {
 	);
 }
 
+const samePredicate = (a, b) =>
+	typeof a === "string" && typeof b === "string"
+		? a.trim() === b.trim()
+		: a === b;
+
+const RETAKE_FAILED = new Set(["action_error", "blocked", "dropped_action"]);
+
+const retakeAvailable = (attempt) =>
+	attempt?.predicate_available !== undefined
+		? attempt.predicate_available === true
+		: attempt?.predicate_value !== undefined &&
+			attempt.predicate_value !== "unavailable";
+
+/**
+ * The retake evidence both live acceptance and the core-proof check share:
+ * the failure is gone, the observation was available, the stored value is
+ * the expected JSON scalar exactly (null included), and no scripted step
+ * failed. When a fix record is given, it must agree with the replay.
+ */
+export function retakeEvidenceOk(replay, predicate, fixRetake) {
+	if (!isObject(replay) || !isObject(predicate)) return false;
+	const last = replay?.attempts?.at(-1);
+	if (!last) return false;
+	if (replay.observed !== false || last.observed_before) return false;
+	if (
+		!Array.isArray(replay.events) ||
+		replay.events.some((event) => RETAKE_FAILED.has(event?.type))
+	)
+		return false;
+	if (!retakeAvailable(last)) return false;
+	if (!samePredicate(last.predicate_value, predicate.expected)) return false;
+	if (fixRetake !== undefined) {
+		if (!retakeAvailable(fixRetake)) return false;
+		if (!samePredicate(fixRetake.predicate_value, last.predicate_value))
+			return false;
+	}
+	return true;
+}
+
+// True unless the run claims a verified patch that its records do not show:
+// a kept test, and an accepted round with the kept test passing twice on the
+// bug build with the patch, the nearby tests passing, and a retake where the
+// failure is gone, backed by the stage manifest and the retake replay.
+async function supportedPatch(run, fix, proof, runDir) {
+	// Manifest, summary and fix record agree in both directions.
+	if (run.fix?.status !== "patch_verified")
+		return proof?.stages?.fix !== "patch_verified";
+	if (proof?.stages?.fix !== "patch_verified") return false;
+	const round = fix?.rounds?.at(-1);
+	const retake = round?.retake?.status;
+	const files = fix?.files;
+	const changed =
+		Array.isArray(files) &&
+		files.length > 0 &&
+		files.every(
+			(file) =>
+				typeof file?.path === "string" &&
+				typeof file?.sha256_before === "string" &&
+				typeof file?.sha256_after === "string" &&
+				file.sha256_before !== file.sha256_after,
+		) &&
+		Array.isArray(run.fix.files) &&
+		JSON.stringify([...run.fix.files].sort()) ===
+			JSON.stringify(files.map((file) => file.path).sort());
+	const agreed =
+		retake === "failure_gone" &&
+		run.fix.retake?.status === "failure_gone" &&
+		round?.retake?.video === run.fix.retake.video &&
+		round?.retake?.replay === run.fix.retake.replay &&
+		JSON.stringify(round?.retake?.screenshots) ===
+			JSON.stringify(run.fix.retake.screenshots);
+	let replayOk = false;
+	if (agreed && insideRun(run.fix.retake.replay)) {
+		try {
+			const replay = JSON.parse(
+				await readFile(join(runDir, run.fix.retake.replay), "utf8"),
+			);
+			replayOk = retakeEvidenceOk(replay, run.predicate, round.retake);
+		} catch {
+			replayOk = false;
+		}
+	}
+	return (
+		isObject(run.test) &&
+		fix?.status === "patch_verified" &&
+		fix.patch === run.fix.patch &&
+		round?.kind === "patch" &&
+		round.reason === "accepted" &&
+		Array.isArray(round.kept_test) &&
+		round.kept_test.length === 2 &&
+		round.kept_test.every((r) => r?.exitCode === 0) &&
+		Array.isArray(round.nearby?.files) &&
+		(round.nearby.files.length === 0 || round.nearby.exitCode === 0) &&
+		changed &&
+		replayOk
+	);
+}
+
 async function sameDigest(root, runDir, path, digest) {
 	try {
 		const real = await realpath(join(runDir, path));
@@ -370,6 +530,14 @@ async function sameDigest(root, runDir, path, digest) {
 	}
 }
 
+// The reproduction, proof and fix records of a run folder; null when absent.
+const stageRecords = (runDir) =>
+	Promise.all(
+		["replay.json", "proof.json", "fix.json"].map((name) =>
+			readJsonFile(join(runDir, name)).catch(() => null),
+		),
+	);
+
 /**
  * ok only for a complete verified proof: the manifest lists exactly the required
  * inventory, the trace covers exactly that inventory once, every file inside the
@@ -377,6 +545,8 @@ async function sameDigest(root, runDir, path, digest) {
  * matches the manifest, and the stage, predicate and runner results verify.
  * digest_mismatch: a listed file is missing or changed. incomplete: the inventory
  * or trace is not exact. not_verified: consistent record of a non-proof outcome.
+ * patch_unsupported: the run claims a verified patch that fix.json does not
+ * support.
  */
 export async function checkCoreProof(runDir) {
 	let proof;
@@ -409,11 +579,7 @@ export async function checkCoreProof(runDir) {
 		if (!(await sameDigest(root, runDir, path, digest)))
 			return { status: "digest_mismatch" };
 	}
-	const optionalJson = (name) =>
-		readJsonFile(join(runDir, name)).catch(() => null);
-	const [replay, report] = await Promise.all(
-		["replay.json", "proof.json"].map(optionalJson),
-	);
+	const [replay, report, fixRecord] = await stageRecords(runDir);
 	const listed = entries.map(([path]) => path).sort();
 	const required = requiredArtifacts(run, proof.stages, replay);
 	const exact =
@@ -422,6 +588,8 @@ export async function checkCoreProof(runDir) {
 		entries.every(([path, digest]) => traced.get(path) === digest) &&
 		JSON.stringify(listed) === JSON.stringify(required);
 	if (!exact) return { status: "incomplete" };
+	if (!(await supportedPatch(run, fixRecord, proof, runDir)))
+		return { status: "patch_unsupported" };
 	const identity =
 		run?.issue_url === proof.issue_url &&
 		run?.target_revision === proof.target_revision &&

@@ -152,3 +152,149 @@ export async function locate(stepsPath, { targetDir, targetRevision, runDir }) {
 	renameSync(partial, file); // readers never see a half-written file
 	return result;
 }
+
+// Files a fix may read and change: code and markup, never documentation,
+// snapshots, locale tables, tests, fixtures, lockfiles or configuration. The
+// extension allow-list leaves out Markdown, JSON, snapshots and lockfiles.
+const SOURCE = /\.(?:[cm]?[jt]sx?|css|scss|html|vue|svelte)$/;
+const NOT_SOURCE = [
+	/(?:^|\/)\./, // dotfiles and dot folders
+	/(?:^|\/)(?:__tests__|__mocks__|__snapshots__|tests?|e2e|fixtures?|locales?|node_modules)\//,
+	/\.(?:test|spec)\.[^/]+$/,
+	/(?:^|\/)[^/]*\.config\.[^/]+$/,
+];
+export const isSourceFile = (path) =>
+	SOURCE.test(path) && !NOT_SOURCE.some((pattern) => pattern.test(path));
+
+const MAX_CODE_ANCHORS = 4;
+const WINDOW_LINES = 12; // terms within this many lines count together
+const COMMON_HITS = 400; // a term on more lines than this names nothing
+const STOP = new Set(["type", "value", "name", "data", "state", "length"]);
+const IDENTIFIER = /^[A-Za-z_$][\w$]{2,63}$/;
+
+// Search terms for code: identifiers of the predicate's subject (its path keys
+// or selector names) and the lines of its expected and observed text.
+function codeTerms(p) {
+	const terms = new Set();
+	for (const key of p?.path ?? [])
+		if (typeof key === "string" && IDENTIFIER.test(key) && !STOP.has(key))
+			terms.add(key);
+	for (const [, name] of String(p?.selector ?? "").matchAll(
+		/[#.]([A-Za-z_][\w-]{2,63})/g,
+	))
+		terms.add(name);
+	for (const value of [p?.expected, p?.observed, p?.message])
+		if (typeof value === "string")
+			for (const line of value.split(/[\r\n]+/)) {
+				const term = line.trim().slice(0, 80);
+				if (term.length >= 3 && !STOP.has(term)) terms.add(term);
+			}
+	return [...terms];
+}
+
+// Source extensions a search may return; the search is restricted to them
+// at the source so non-source matches never fill the output budget.
+const SOURCE_PATHSPECS = [
+	"*.js",
+	"*.mjs",
+	"*.cjs",
+	"*.jsx",
+	"*.ts",
+	"*.tsx",
+	"*.mts",
+	"*.cts",
+	"*.css",
+	"*.scss",
+	"*.html",
+	"*.vue",
+	"*.svelte",
+];
+
+// Lines of tracked source files at the pinned commit that contain a term.
+// An exhausted budget is an anchor miss, never a fatal stage error.
+function grepSource(targetDir, commit, terms) {
+	let output = "";
+	try {
+		output = git(
+			targetDir,
+			"grep",
+			"-n",
+			"-I",
+			"-w",
+			"-F",
+			"--no-color",
+			...terms.flatMap((t) => ["-e", t]),
+			commit,
+			"--",
+			...SOURCE_PATHSPECS,
+		);
+	} catch (error) {
+		if (error.status === 1) return []; // 1: no line matched
+		if (error.code === "ENOBUFS" || error.code === "ETIMEDOUT") return [];
+		throw error;
+	}
+	const prefix = `${commit}:`;
+	return output.split("\n").flatMap((row) => {
+		const match = row.startsWith(prefix)
+			? /^(.+?):(\d+):(.*)$/.exec(row.slice(prefix.length))
+			: null;
+		return match && isSourceFile(match[1])
+			? [{ file: match[1], line: Number(match[2]), text: match[3] }]
+			: [];
+	});
+}
+
+/**
+ * Anchors for the fix stage, from source files only: the windows of the pinned
+ * revision where the predicate's identifiers and values occur together, rarer
+ * terms counting more, one per file; then locate's own anchors in source files.
+ * No model call.
+ */
+export function codeAnchors({ targetDir, targetRevision, predicate, anchors }) {
+	const commit = pinnedCommit(targetDir, targetRevision);
+	const terms = codeTerms(predicate);
+	const hits = terms.length ? grepSource(targetDir, commit, terms) : [];
+	const lines = new Map(terms.map((t) => [t, []]));
+	for (const hit of hits)
+		for (const t of terms) if (hit.text.includes(t)) lines.get(t).push(hit);
+	const useful = terms.filter((t) => {
+		const n = lines.get(t).length;
+		return n > 0 && n <= COMMON_HITS;
+	});
+	const weight = new Map(
+		useful.map((t) => {
+			const files = new Set(lines.get(t).map((h) => h.file)).size;
+			return [t, 1 / Math.log2(2 + files)];
+		}),
+	);
+	const byFile = new Map();
+	for (const t of useful)
+		for (const h of lines.get(t)) {
+			if (!byFile.has(h.file)) byFile.set(h.file, []);
+			byFile.get(h.file).push({ line: h.line, term: t });
+		}
+	const best = [...byFile].map(([file, found]) => {
+		let top = { score: -1 };
+		for (const { line, term } of found) {
+			const near = new Set(
+				found
+					.filter((f) => Math.abs(f.line - line) <= WINDOW_LINES)
+					.map((f) => f.term),
+			);
+			const score = [...near].reduce((s, t) => s + weight.get(t), 0);
+			if (score > top.score || (score === top.score && line < top.line))
+				top = { file, line, term, score };
+		}
+		return top;
+	});
+	best.sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
+	const located = (anchors ?? []).filter((a) => isSourceFile(a.file));
+	const result = [];
+	for (const a of [...best, ...located])
+		if (
+			result.length < MAX_CODE_ANCHORS &&
+			!result.some((r) => r.file === a.file)
+		)
+			result.push({ file: a.file, line: a.line, term: a.term });
+	return result;
+}

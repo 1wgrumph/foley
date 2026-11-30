@@ -101,6 +101,18 @@ async function censusRows(root, document, run, inline) {
 	return result;
 }
 
+// The run's media: the recording, the retake, the frames and the screenshots.
+const mediaPaths = (run) =>
+	new Set(
+		[
+			run.recording,
+			run.fix?.retake?.video,
+			...(run.fix?.retake?.screenshots ?? []),
+			...(run.frames ?? []).map((f) => f.path),
+			...(run.replay?.screenshots ?? []).map((f) => f.path),
+		].filter(Boolean),
+	);
+
 // Run folders may also come from disk, so the display boundary checks again.
 
 export async function snapshot(root, inline) {
@@ -121,13 +133,7 @@ export async function snapshot(root, inline) {
 		run.test?.path ? optional(root, run.test.path) : null,
 	]);
 	const assets = Object.create(null);
-	const frames = run.frames ?? [];
-	const paths = [
-		run.recording,
-		...frames.map((f) => f.path),
-		...(run.replay?.screenshots ?? []).map((f) => f.path),
-	];
-	for (const name of new Set(paths.filter(Boolean))) {
+	for (const name of mediaPaths(run)) {
 		if (!insideRun(name)) throw new Error("Invalid media path");
 		const type = mediaType(name);
 		if (!type) throw new Error("Unsupported media type");
@@ -157,9 +163,47 @@ export async function snapshot(root, inline) {
 			rerun_without_ember:
 				report.rerun_without_ember && exits(report.rerun_without_ember),
 		},
+		fix: run.fix ? await fixView(root, run) : null,
 		observed: reproduction?.observed,
 		reproStatus: reproduction?.status,
 		candidates: await censusRows(root, JSON.parse(census), run, inline),
+	};
+}
+
+// Patch text is shown only when no line has a credential shape.
+const shownDiff = (text) =>
+	text === null || hasCredentialShape(text) ? null : text;
+
+// What the page shows of the fix stage: the outcome, each turn's checks, the
+// patch and the upstream change of the same files, and the stage's cost.
+async function fixView(root, run) {
+	const record = JSON.parse(await optional(root, "fix.json"));
+	const round = (r) => ({
+		kind: r.kind,
+		reason: r.reason ?? r.error,
+		...(r.rule && { rule: r.rule }),
+		...(r.kept_test && { kept_test: r.kept_test }),
+		...(r.nearby && { nearby: r.nearby }),
+		...(r.retake && {
+			retake: { status: r.retake.status, value: r.retake.predicate_value },
+		}),
+	});
+	return {
+		...run.fix,
+		turns: (record?.rounds ?? []).map(round),
+		fixed_build: record?.fixed_build ?? null,
+		patch_text: run.fix.patch
+			? shownDiff(await optional(root, run.fix.patch))
+			: null,
+		upstream_text: run.fix.upstream
+			? shownDiff(await optional(root, run.fix.upstream))
+			: null,
+		cost_micro_usd: (run.model_calls ?? [])
+			.filter((c) => c.stage === "fix")
+			.reduce(
+				(sum, c) => sum + (c.cost_micro_usd ?? 0) + (c.booked_micro_usd ?? 0),
+				0,
+			),
 	};
 }
 

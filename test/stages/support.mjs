@@ -33,6 +33,21 @@ export const proofCode = readFileSync(
 	"utf8",
 );
 export const anchor = { file: "logic.mjs", line: 2, term: "Archive" };
+// Fix-stage replies for the seeded Archive bug: one edit of logic.mjs.
+export const archiveSearch = 'return touched ? "Archived" : "Not archived";';
+export const fixPatch = (replace, summary = "Archive every item") => ({
+	summary,
+	edits: [{ file: "logic.mjs", search: archiveSearch, replace }],
+});
+// Passes the kept test but breaks the fixture's own test of a touched item.
+export const swappedFix = fixPatch(
+	'return touched ? "Not archived" : "Archived";',
+	"Swap the two archive results",
+);
+export const rightFix = fixPatch(
+	'return "Archived";',
+	"Archive every item, touched or not",
+);
 export const modelReply = (output, extra = {}) => ({
 	mode: "ok",
 	output,

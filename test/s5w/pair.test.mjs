@@ -35,9 +35,11 @@ async function assertProof(ctx, result) {
 	assert.equal(core.rerun_without_ember.fixed.exitCode, 0);
 	assert.equal(
 		ctx.server.requests.length,
-		3,
-		"Exactly watch, repro and prove model requests",
+		4,
+		"Exactly watch, repro, prove and fix model requests",
 	);
+	assert.equal(run.fix.status, "patch_verified");
+	assert.equal(run.fix.retake.status, "failure_gone");
 	const checkCoreProof = await product("src/run-schema.mjs", "checkCoreProof");
 	assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
 }
@@ -147,7 +149,7 @@ test("TC-R15-4/pair-resume-census", { timeout: 240000 }, async () => {
 		);
 		assert.equal(
 			ctx.server.requests.length,
-			3,
+			4,
 			"Resume and refusal make no additional requests",
 		);
 	});
@@ -204,7 +206,7 @@ const touched = (prompt_tokens = 10) =>
 		{ actions: [touch], done: true, verdict: "reproduced" },
 		usage(prompt_tokens),
 	);
-const [watch, reproduction, proof] = replies;
+const [watch, reproduction, proof, fix] = replies;
 const actionsOf = (run) =>
 	run.replay.events.filter((event) => event.type === "action");
 
@@ -212,12 +214,12 @@ const actionsOf = (run) =>
 // the reported bug; Watch gets one more round that says so.
 test("TC-R06-7/pair-fixed-build-check", { timeout: 240000 }, async () => {
 	await syntheticPair(
-		[unspecific, touched(), watch, reproduction, proof],
+		[unspecific, touched(), watch, reproduction, proof, fix],
 		async (ctx) => {
 			const result = await ctx.exec(ctx.args);
 			assertExit(result, 0);
 			assert.match(result.stdout, /proof_verified/);
-			assert.equal(ctx.server.requests.length, 5);
+			assert.equal(ctx.server.requests.length, 6);
 			const feedback = ctx.server.requests[2].body.messages[1].content.find(
 				(part) => part.type === "text" && part.text.startsWith("Earlier round"),
 			);
@@ -279,9 +281,9 @@ test("TC-R15-4/pair-run-cost", { timeout: 480000 }, async () => {
 		assert.equal(first.case_cost_micro_usd, first.cost_micro_usd);
 		renameSync(ctx.runDir, `${ctx.runDir}-first`);
 		assertExit(await ctx.exec(ctx.args), 0);
-		assert.equal(ctx.server.requests.length, 6);
+		assert.equal(ctx.server.requests.length, 8);
 		const second = readJson(join(ctx.runDir, "run.json"));
-		assert.equal(second.model_calls.length, 3, "Only this run's calls");
+		assert.equal(second.model_calls.length, 4, "Only this run's calls");
 		assert.equal(second.cost_micro_usd, first.cost_micro_usd);
 		assert.equal(second.case_cost_micro_usd, 2 * first.cost_micro_usd);
 	});
