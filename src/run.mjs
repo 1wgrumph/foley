@@ -860,8 +860,7 @@ async function checkedOnFixed(ctx, replay) {
 // (for example excalidraw-app with no root index.html).
 function pageBuildOf(o) {
 	if (!o.pageDirs) {
-		if (existsSync(join(o.target, "index.html")))
-			return { pageDir: o.target };
+		if (existsSync(join(o.target, "index.html"))) return { pageDir: o.target };
 		if (!existsSync(join(o.target, "node_modules", "vite"))) return null;
 		let names;
 		try {
