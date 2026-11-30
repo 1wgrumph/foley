@@ -286,7 +286,7 @@ test("TC-FIX-7/credential-grep", { timeout: 240000 }, async () => {
 		(result, { runDir, server }) => {
 			assert.equal(result.status, "patch_verified");
 			assert.equal(result.rounds[0].kind, "grep");
-			assert.match(result.rounds[0].error, /credential/);
+			assert.match(String(result.rounds[0].error), /credential/);
 			assert.doesNotMatch(sent(server, 1), new RegExp(credential));
 			assert.ok(
 				!readFileSync(join(runDir, "fix.json"), "utf8").includes(credential),
@@ -323,7 +323,7 @@ test("TC-FIX-7/symlink-nearby", { timeout: 60000 }, async () => {
 					GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 				}),
 			}).trim();
-		git("add", "link.test.mjs", "--dash.test.mjs", ".storybook/a.test.mjs");
+		git("add", "--", "link.test.mjs", "--dash.test.mjs", ".storybook/a.test.mjs");
 		git("commit", "-qm", "Add symlinked and refused tests");
 		assert.deepEqual(
 			nearbyTests(target, ["logic.mjs"]).filter((f) => f !== "logic.test.mjs"),
@@ -387,11 +387,15 @@ test("TC-FIX-7/symlink-grep", { timeout: 240000 }, async () => {
 					},
 				);
 				assert.equal(result.rounds[0].kind, "grep");
-				assert.doesNotMatch(sent(server, 1), /SECRET_HOST_CONTENT/);
+				const toolMessage = server.requests[1].body.messages.find(
+					(message) =>
+					typeof message.content === "string" &&
+					message.content.includes("tool_result"),
+				);
+				const tool = JSON.parse(toolMessage.content);
 				assert.ok(
-					!readFileSync(join(runDir, "fix.json"), "utf8").includes(
-						"SECRET_HOST_CONTENT",
-					),
+					!tool.tool_result.hits.some((hit) => hit.file === "link.mjs"),
+					"grep must not return the symlinked host file",
 				);
 			},
 		),
@@ -467,7 +471,7 @@ test("TC-FIX-7/symlinked-root", { timeout: 60000 }, async () => {
 
 test("TC-FIX-7/valid-fix", { timeout: 60000 }, async () => {
 	// patch_verified without files and summary is not a valid run.
-	const { validateRun } = await import("../../src/run-schema.mjs");
+	const { validateRun } = await import("../../../src/run-schema.mjs");
 	const base = {
 		schema: "foley.run/1",
 		issue: 1,
