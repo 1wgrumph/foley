@@ -1,0 +1,110 @@
+# Foley's offline gate on GitHub-hosted runners: each lane is its own job, so
+# the lanes run in parallel. No secrets and no live model calls: every lane
+# runs with FOLEY_OFFLINE=1. Live runs stay on the host that holds the key.
+name: gate
+
+on:
+  pull_request:
+  push:
+    branches: [main, wave-4, ci-gate]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FOLEY_OFFLINE: "1"
+  EXCALIDRAW_COMMIT: eaa7fa32a6645ae9da57eda548e838d0e2a024a1
+
+jobs:
+  lane:
+    name: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [ember, stages, ui, e2e, s4x, w3r, s5w, demo]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.13"
+          cache: npm
+      - name: Allow unprivileged user namespaces (tools/isolate.sh, Chromium sandbox)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: System tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Excalidraw target cache (w3r)
+        if: matrix.lane == 'w3r'
+        id: target
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: out/w3r-excalidraw
+          key: excalidraw-${{ env.EXCALIDRAW_COMMIT }}-${{ hashFiles('fixtures/target.json') }}
+      - name: Excalidraw target at the pinned commit (w3r)
+        if: matrix.lane == 'w3r' && steps.target.outputs.cache-hit != 'true'
+        run: |
+          git init -q out/w3r-excalidraw
+          git -C out/w3r-excalidraw remote add origin https://github.com/excalidraw/excalidraw.git
+          git -C out/w3r-excalidraw fetch -q --depth 1 origin "$EXCALIDRAW_COMMIT"
+          git -C out/w3r-excalidraw checkout -q FETCH_HEAD
+          (cd out/w3r-excalidraw && npx --yes yarn@1.22.22 install --frozen-lockfile --ignore-scripts)
+      - run: npm run build:ui
+      - name: Run ${{ matrix.lane }}
+        run: |
+          case "${{ matrix.lane }}" in
+            ember)  node --test test/ember/ ;;
+            stages) node --test --test-concurrency=1 test/stages/ ;;
+            ui)     node --test test/ui/ ;;
+            e2e)    node --test test/e2e/ ;;
+            s4x)    node --test test/s4x/*.test.mjs ;;
+            w3r)    node --test --test-concurrency=1 test/w3r/*.test.mjs ;;
+            s5w)    node --test --test-concurrency=1 test/s5w/*.test.mjs ;;
+            demo)   npm run demo:offline ;;
+          esac
+
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.13"
+          cache: npm
+      - run: npm ci
+      - name: cargo
+        run: cargo test --quiet --manifest-path foley-crates/bran-media-evidence/Cargo.toml
+      - name: fixtures
+        run: node tools/check-fixtures.mjs fixtures/
+      - name: public
+        run: node tools/check-public.mjs --tree .
+      - name: gitleaks 8.30.1 (checksum verified)
+        run: |
+          v=8.30.1
+          f=gitleaks_${v}_linux_x64.tar.gz
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${v}/${f}"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${v}/gitleaks_${v}_checksums.txt"
+          grep " ${f}\$" "gitleaks_${v}_checksums.txt" | sha256sum -c -
+          tar -xzf "$f" gitleaks
+          ./gitleaks detect --no-banner --redact
+      - name: lint (Biome 2.6.5 and shellcheck on files changed against main)
+        run: |
+          base=$(git merge-base origin/main HEAD)
+          mapfile -t js < <(git diff --name-only --diff-filter=d "$base" HEAD -- '*.js' '*.mjs' '*.json' '*.css' ':!fixtures/**' ':!trace/**' ':!docs/evidence/**')
+          mapfile -t sh < <(git diff --name-only --diff-filter=d "$base" HEAD -- '*.sh')
+          [ "${#js[@]}" -eq 0 ] || npx --yes @biomejs/biome@2.6.5 ci "${js[@]}"
+          [ "${#sh[@]}" -eq 0 ] || shellcheck "${sh[@]}"
+      - name: vendor (BRAN unchanged since its baseline tag)
+        run: git diff --exit-code baseline-bran-v0.4.0 -- vendor/bran
