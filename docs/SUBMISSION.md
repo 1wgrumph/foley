@@ -40,7 +40,7 @@ use target notes written by a person, and the issue title itself says the
 eraser is reached "via shortcut". Two other real pairs did not verify. On a
 dated census of 50 Excalidraw bug reports with video, Foley observed the
 failure on 11 of 36 attempted issues and kept no test for any of them.
-Total model spend for the event was $2.809222, under a $9.00 stop enforced
+Total model spend for the event was $2.949593, under a $9.00 stop enforced
 in code. The limit is $10.
 
 BRAN v0.4.0 (MIT OR Apache-2.0) is prior work, imported unchanged at the tag
@@ -69,7 +69,7 @@ The owner records the screen. Open these before recording:
 | 1:55 | Replay page, Fix section: Ember's patch beside the upstream fix, and the fix turns | Ember's guard returns early while a line is being drawn. Upstream changed the same action's key test instead. Same file, same action, different guard — and the first two patch rounds were rejected before this one passed. Checked by Foley, not reviewed by a person |
 | 2:20 | Replay page, run cost panel; README "Fix and Retake" | 15 Ember calls, $0.017368, 241 seconds, recording to verified patch. Two of six wave-5 runs got here; both patches verified. The seventh was refused at the issue's 50-cent cap before any call |
 | 2:40 | Census index, briefly | The same pipeline on 50 real reports observed 11 failures and kept no tests; two other pairs never verified. Every miss is in the README |
-| 2:55 | End | Total spend $2.809222 of the $10 limit, stopped at $9 in code. `npm run demo:offline` runs the whole loop, fix and retake included, with no key |
+| 2:55 | End | Total spend $2.949593 of the $10 limit, stopped at $9 in code. `npm run demo:offline` runs the whole loop, fix and retake included, with no key |
 
 Recorded runs are shown as recorded runs, not as live.
 
@@ -102,7 +102,7 @@ weights; ties break on Technicality.
   recordings and must re-create the failure by hand before any fix can
   start. Foley does that re-creation unattended for $0.017368 and 241 s on
   the demo issue, and ran a dated census of 50 real reports, observing 11
-  failures, within a total event spend of $2.809222 — unit costs that only
+  failures, within a total event spend of $2.949593 — unit costs that only
   work at Ember's prices ($0.10/$0.50 per million tokens) with prompt
   caching. Honestly bounded: one application so far (Excalidraw), notes
   written by a person, no census test kept yet, and patches checked by
@@ -113,7 +113,7 @@ weights; ties break on Technicality.
 | Rule | How the repository meets it |
 | --- | --- |
 | The product's AI uses only `muse-ember-1.0` through the Meta Model API | `src/ember.mjs` holds the only network call; host and model are constants, and another model is refused before any connection (test `TC-R03-1` in `test/ember/`). `tools/check-public.mjs` lists the network hosts named in runtime source and fails on any other model provider |
-| Total model spend at most $10 | $2.809222 in total ([`evidence/spend-summary.json`](evidence/spend-summary.json), from `node bin/foley.mjs spend`). `src/ember.mjs` stops at $9.00 and reserves each request's priced upper bound before it is sent. Issue 9852's seventh wave-5 run shows the governor working: refused at the issue's $0.50 case cap before any call |
+| Total model spend at most $10 | $2.949593 in total ([`evidence/spend-summary.json`](evidence/spend-summary.json), from `node bin/foley.mjs spend`). `src/ember.mjs` stops at $9.00 and reserves each request's priced upper bound before it is sent. Issue 9852's seventh wave-5 run shows the governor working: refused at the issue's $0.50 case cap before any call |
 | Only event work is demonstrated; prior work is identified | `vendor/bran/` is BRAN v0.4.0, unchanged at tag `baseline-bran-v0.4.0`; `git diff --exit-code baseline-bran-v0.4.0 -- vendor/bran` prints nothing. README "Prior work and event work" and [NOTICE](../NOTICE) |
 | The repository is public | `node tools/check-public.mjs --tree .` and `gitleaks detect --no-banner --redact` pass before each push. Reporters' recordings are referenced by URL and SHA-256 only and are never committed |
 | Prompt and token trace | [`trace/9852/`](../trace/9852/): `summary.json` (15 calls, 49,808 input tokens of which 45,076 cached, 24,400 output tokens, $0.017368, verdict `proof_verified`), `calls.json` (each request as sent, with its prompt as text and images as SHA-256 digests) and `replies.json` (each validated reply, the kept test, both runner outputs, the fix record and the patch). It records 9852 run 31, labelled `9852-fix-retake`, which is the demo run, and is written by `tools/export-trace.mjs` from that run's own call records. `tools/check-public.mjs` fails on a home path, a key shape or inline media in it. The `out/prompts/` folder itself is never committed |

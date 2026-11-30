@@ -119,9 +119,19 @@ before them.
   wave 5.
 - After run 36 the ledger stood at $2.809222, of which the fix stage had
   spent $0.006937 in total.
+- **On the merged code** (runs 37 to 42, 2026-11-30): the review repairs in
+  PR #5 broke the retake on Excalidraw. Runs 37 and 38 reached a proof, and
+  their retakes read `line`, but page requests that the origin lock blocked
+  were counted as failed steps, so both patches were rejected
+  (`retake_inconclusive`). PR #6 fixed that rule (test
+  `TC-FIX-8/origin-blocked`). On the final code (`main` `49de02d`), run 42
+  gave `proof_verified` and `patch_verified`, retake `failure_gone`, for
+  $0.018453 in 250 s; run 41 was a `fixed_build_conflict` miss. Runs 39 and
+  40 were `not_reproduced`. For these six runs the issue's case cap was
+  raised to $1.00 and then $1.50; the $9.00 stop did not change.
 
 Sources: [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
-(runs 30 to 36), [`trace/9852/`](trace/9852/) (run 31),
+(runs 30 to 42), [`trace/9852/`](trace/9852/) (run 31),
 [`docs/evidence/9852-core-proof.json`](docs/evidence/9852-core-proof.json),
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
 
@@ -226,7 +236,7 @@ Sources: [`docs/evidence/census-summary.json`](docs/evidence/census-summary.json
 
 ### Spend
 
-Total live spend: $2.809222 of the $10 event limit. Foley stops itself at
+Total live spend: $2.949593 of the $10 event limit. Foley stops itself at
 $9.00. The ledger baseline is 0. Source: `node bin/foley.mjs spend` on this
 repository's ledger, copied to
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
@@ -241,7 +251,8 @@ repository's ledger, copied to
 | Census, first run and rerun of 28 issues | $1.649501 |
 | 9852 repeat runs after the review repair, 10 runs | $0.135041 |
 | 9852 wave-5 fix runs, 7 runs (one refused at no cost) | $0.097525 |
-| Total | $2.809222 |
+| 9852 runs on the merged code (PR #5 and PR #6), 6 runs | $0.140371 |
+| Total | $2.949593 |
 
 Item amounts are ledger differences recorded in `logs/S3-RETURN.md`,
 `logs/S3b-RETURN.md`, `logs/S5-RETURN.md`, `logs/S6-RETURN.md`,
@@ -422,7 +433,7 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":2809222,"booked":0,"total":2809222,"per_stage":{"probe":5606,"watch":1076536,"repro":1422335,"prove":283510,"fix":6937}}
+{"baseline":0,"settled":2949593,"booked":0,"total":2949593,"per_stage":{"probe":5606,"watch":1138635,"repro":1479084,"prove":292372,"fix":19598}}
 ```
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
