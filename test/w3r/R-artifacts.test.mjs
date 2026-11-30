@@ -639,3 +639,82 @@ test("TC-R09-1/failing-test-no-control", settings, async () => {
 		assert.match(page, /failing_test_no_control/);
 	});
 });
+
+// W5-05: a claimed verified patch must be backed by fix.json, the stage
+// manifest and the retake replay; digest-consistent tampering must not pass.
+test("TC-FIX-7/patch-unsupported", settings, async () => {
+	const checkCoreProof = await product("src/run-schema.mjs", "checkCoreProof");
+	await scenario(
+		[watchReply, reproReply, proveReply, modelReply(rightFix)],
+		async (ctx) => {
+			assertExit(await ctx.start(ctx.runArgs).done, 0);
+			assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
+			const run = ctx.readRun();
+			assert.equal(run.fix.status, "patch_verified");
+			assert.equal(run.fix.retake.status, "failure_gone");
+			const changes = {
+				// The fix stage is dropped from the manifest and its artifacts are
+				// dropped from the inventory: still a verified-patch claim.
+				omitStage: ({ manifest, drop }) => {
+					delete manifest.stages.fix;
+					for (const path of [
+						"fix.json",
+						"fix/patch.diff",
+						"fix/upstream.diff",
+						"fix/retake/retake.webm",
+						"fix/retake/replay.json",
+					])
+						drop(path);
+					for (const path of run.fix.retake.screenshots ?? []) drop(path);
+				},
+				stageRejected: ({ manifest }) => {
+					manifest.stages.fix = "patch_rejected";
+				},
+				unchangedDigest: ({ update }) =>
+					update("fix.json", (record) => ({
+						...record,
+						files: record.files.map((file) => ({
+							...file,
+							sha256_after: file.sha256_before,
+						})),
+					})),
+				retakePath: ({ update }) =>
+					update("fix.json", (record) => ({
+						...record,
+						rounds: record.rounds.map((round, index) =>
+							index === record.rounds.length - 1
+								? {
+										...round,
+										retake: {
+											...round.retake,
+											video: "fix/retake/other.webm",
+										},
+									}
+								: round,
+						),
+					})),
+				replayObserved: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						observed: true,
+					})),
+				replayValue: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						attempts: replay.attempts.map((attempt) => ({
+							...attempt,
+							predicate_value: "Not archived",
+						})),
+					})),
+			};
+			const accepted = [];
+			for (const [name, change] of Object.entries(changes))
+				if (await variant(ctx, checkCoreProof, name, change)) accepted.push(name);
+			assert.deepEqual(
+				accepted,
+				[],
+				"Digest-consistent patch tampering counted as verified proof",
+			);
+		},
+	);
+});

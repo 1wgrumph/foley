@@ -2,7 +2,14 @@
 // web, browser and model servers.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -10,6 +17,7 @@ import {
 	archiveSearch,
 	fixPatch,
 	fixture,
+	localEnv,
 	modelReply,
 	pinFixture,
 	product,
@@ -224,3 +232,275 @@ test("TC-FIX-5", { timeout: 120000 }, async () => {
 		{ caseBudget: 1 },
 	);
 });
+
+test("TC-FIX-7/grep-read-tools", { timeout: 240000 }, async () => {
+	// One grep and one read turn are answered from the target, then the patch.
+	await fixScenario(
+		[
+			modelReply({ grep: "Archive" }),
+			modelReply({ read: { file: "logic.mjs", line: 2 } }),
+			modelReply(rightFix),
+		],
+		(result, { server }) => {
+			assert.equal(result.status, "patch_verified");
+			assert.equal(server.requests.length, 3);
+			assert.deepEqual(
+				result.rounds.map((r) => r.kind),
+				["grep", "read", "patch"],
+			);
+			assert.equal(result.rounds[0].error, undefined);
+			assert.equal(result.rounds[1].error, undefined);
+			assert.match(sent(server, 1), /Archive/);
+		},
+	);
+});
+
+test("TC-FIX-7/tools-used", { timeout: 240000 }, async () => {
+	// A fifth tool turn after four is a patch round refused as tools_used.
+	await fixScenario(
+		[
+			modelReply({ grep: "Archive" }),
+			modelReply({ grep: "archiveItem" }),
+			modelReply({ grep: "touched" }),
+			modelReply({ grep: "return" }),
+			modelReply({ grep: "Archived" }),
+			modelReply(rightFix),
+		],
+		(result) => {
+			assert.equal(result.status, "patch_verified");
+			assert.deepEqual(
+				result.rounds.map((r) => r.kind),
+				["grep", "grep", "grep", "grep", "patch", "patch"],
+			);
+			assert.equal(result.rounds[4].rule, "tools_used");
+			assert.equal(result.rounds[4].reason, "invalid_patch");
+		},
+	);
+});
+
+test("TC-FIX-7/credential-grep", { timeout: 240000 }, async () => {
+	// A credential-shaped grep pattern is refused without ever being echoed.
+	const credential = ["ghp_", "A".repeat(24)].join("");
+	await fixScenario(
+		[modelReply({ grep: credential }), modelReply(rightFix)],
+		(result, { runDir, server }) => {
+			assert.equal(result.status, "patch_verified");
+			assert.equal(result.rounds[0].kind, "grep");
+			assert.match(result.rounds[0].error, /credential/);
+			assert.doesNotMatch(sent(server, 1), new RegExp(credential));
+			assert.ok(
+				!readFileSync(join(runDir, "fix.json"), "utf8").includes(credential),
+			);
+		},
+	);
+});
+
+test("TC-FIX-7/symlink-nearby", { timeout: 60000 }, async () => {
+	// A symlinked test and a dash-prefixed test are skipped by nearbyTests and
+	// would be refused by isolate.sh; a linked source file is never read as a
+	// regular file.
+	const nearbyTests = await product("src/fix.mjs", "nearbyTests");
+	await temporary((root) => {
+		const { target } = pinFixture(root);
+		const secret = join(root, "secret.txt");
+		writeFileSync(secret, "SECRET_HOST_CONTENT\n");
+		const linkTest = join(target, "link.test.mjs");
+		symlinkSync(secret, linkTest);
+		const dashTest = join(target, "--dash.test.mjs");
+		writeFileSync(dashTest, 'export const x = "Archive";\n');
+		const hiddenTest = join(target, ".storybook", "a.test.mjs");
+		mkdirSync(join(target, ".storybook"), { recursive: true });
+		writeFileSync(hiddenTest, 'export const x = "Archive";\n');
+		const git = (...args) =>
+			execFileSync("git", ["-C", target, ...args], {
+				encoding: "utf8",
+				env: localEnv({
+					GIT_CONFIG_NOSYSTEM: "1",
+					GIT_CONFIG_GLOBAL: "/dev/null",
+					GIT_AUTHOR_NAME: "Fixture",
+					GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+					GIT_COMMITTER_NAME: "Fixture",
+					GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+				}),
+			}).trim();
+		git("add", "link.test.mjs", "--dash.test.mjs", ".storybook/a.test.mjs");
+		git("commit", "-qm", "Add symlinked and refused tests");
+		assert.deepEqual(
+			nearbyTests(target, ["logic.mjs"]).filter((f) => f !== "logic.test.mjs"),
+			[],
+			"nearbyTests must skip symlinked, dash-prefixed and hidden tests",
+		);
+	});
+});
+
+test("TC-FIX-7/symlink-grep", { timeout: 240000 }, async () => {
+	// A tracked source symlink to a host file is never returned by grep.
+	const fix = await product("src/fix.mjs", "fix");
+	await temporary((root) =>
+		withEmber(
+			root,
+			[modelReply({ grep: "SECRET_HOST_CONTENT" }), modelReply(rightFix)],
+			async ({ server, callEmber }) => {
+				const runDir = join(root, "run");
+				mkdirSync(runDir);
+				const { target } = pinFixture(root);
+				const fixed = pinFixture(root, "app-fixed");
+				const secret = join(root, "secret.txt");
+				writeFileSync(secret, "const x = 'SECRET_HOST_CONTENT';\n");
+				symlinkSync(secret, join(target, "link.mjs"));
+				const git = (...args) =>
+					execFileSync("git", ["-C", target, ...args], {
+						encoding: "utf8",
+						env: localEnv({
+							GIT_CONFIG_NOSYSTEM: "1",
+							GIT_CONFIG_GLOBAL: "/dev/null",
+							GIT_AUTHOR_NAME: "Fixture",
+							GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+							GIT_COMMITTER_NAME: "Fixture",
+							GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+						}),
+					}).trim();
+				git("add", "link.mjs");
+				git("commit", "-qm", "Add source symlink");
+				const revision = git("rev-parse", "HEAD");
+				const result = await fix(
+					{
+						steps: archive.steps,
+						predicate: archive.predicate,
+						anchors: [],
+						test: proofCode,
+						bugOutput,
+					},
+					{
+						runDir,
+						targetDir: target,
+						targetRevision: revision,
+						fixedTargetDir: fixed.target,
+						fixedBuild: { exitCode: 0 },
+						runner: "node-test",
+						callEmber,
+						caseId: "fix-test",
+						caseBudget: 100000,
+						timeoutMs: 15000,
+						memoryMiB: 64,
+						pageBuild: { pageDir: target },
+					},
+				);
+				assert.equal(result.rounds[0].kind, "grep");
+				assert.doesNotMatch(sent(server, 1), /SECRET_HOST_CONTENT/);
+				assert.ok(
+					!readFileSync(join(runDir, "fix.json"), "utf8").includes(
+						"SECRET_HOST_CONTENT",
+					),
+				);
+			},
+		),
+	);
+});
+
+test("TC-FIX-7/no-retake", { timeout: 240000 }, async () => {
+	// With no page, a passing patch is not patch_verified: it is rejected for
+	// want of a retake.
+	await fixScenario([modelReply(rightFix)], (result) => {
+		assert.equal(result.status, "patch_rejected");
+		assert.equal(result.reason, "retake_unavailable");
+		assert.equal(result.rounds.at(-1).retake.status, "unavailable");
+	}, { pageBuild: null });
+});
+
+test("TC-FIX-7/step-failed", { timeout: 240000 }, async () => {
+	// The patch fixes the logic and pre-sets the page status but removes the
+	// button, so the scripted step errors: the retake proves nothing.
+	const preSet = modelReply({
+		summary: "Fix logic but break the page",
+		edits: [
+			{
+				file: "logic.mjs",
+				search: archiveSearch,
+				replace: 'return "Archived";',
+			},
+			{
+				file: "index.html",
+				search: '<p id="status" role="status">Ready</p>',
+				replace: '<p id="status" role="status">Archived</p>',
+			},
+			{
+				file: "index.html",
+				search: '<button id="archive">Archive</button>',
+				replace: '<span id="archive-none"></span>',
+			},
+		],
+	});
+	await fixScenario([preSet, modelReply(rightFix)], (result, { server }) => {
+		assert.equal(result.status, "patch_verified");
+		assert.equal(result.rounds[0].retake.status, "inconclusive");
+		assert.equal(result.rounds[0].reason, "retake_inconclusive");
+		assert.match(sent(server, 1), /retake_inconclusive/);
+	});
+});
+
+test("TC-FIX-7/symlinked-root", { timeout: 60000 }, async () => {
+	// checkPatch and nearbyTests accept a root reached through a symlink.
+	const checkPatch = await product("src/fix.mjs", "checkPatch");
+	const nearbyTests = await product("src/fix.mjs", "nearbyTests");
+	await temporary((root) => {
+		const { target } = pinFixture(root);
+		const link = join(root, "target-link");
+		symlinkSync(target, link);
+		const patch = checkPatch(
+			{
+				summary: "Edit",
+				edits: [
+					{
+						file: "logic.mjs",
+						search: archiveSearch,
+						replace: 'return "Archived";',
+					},
+				],
+			},
+			link,
+		);
+		assert.equal(patch.rule, undefined);
+		assert.deepEqual(nearbyTests(link, ["logic.mjs"]), ["logic.test.mjs"]);
+	});
+});
+
+test("TC-FIX-7/valid-fix", { timeout: 60000 }, async () => {
+	// patch_verified without files and summary is not a valid run.
+	const { validateRun } = await import("../../src/run-schema.mjs");
+	const base = {
+		schema: "foley.run/1",
+		issue: 1,
+		issue_url: "https://example.invalid/issues/1",
+		target_revision: "0000000000000000000000000000000000000001",
+		fixture: true,
+		state: "finished",
+		recording: null,
+		steps: structuredClone(archive.steps),
+		predicate: structuredClone(archive.predicate),
+		anchors: [],
+		replay: { screenshots: [], events: [] },
+		test: { path: "regression.test.mjs", verdict: "verified" },
+		verdict: "proof_verified",
+		cost_micro_usd: 0,
+		model_calls: [],
+		fix: {
+			status: "patch_verified",
+			rounds: 1,
+			patch: "fix/patch.diff",
+			retake: {
+				status: "failure_gone",
+				video: "fix/retake/retake.webm",
+				replay: "fix/retake/replay.json",
+				screenshots: [],
+			},
+		},
+	};
+	assert.equal(validateRun(base), false);
+	const repaired = {
+		...base,
+		fix: { ...base.fix, summary: "Archive every item", files: ["logic.mjs"] },
+	};
+	assert.equal(validateRun(repaired), true);
+});
+
