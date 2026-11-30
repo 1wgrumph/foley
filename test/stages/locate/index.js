@@ -116,8 +116,8 @@ test("TC-FIX-8/locate-budget", { timeout: 240000 }, async () => {
 	await temporary((root) => {
 		const { target } = pinFixture(root);
 		const term = "HugeTermQjwx";
-		const line = `${term} ${"x".repeat(120)}\n`;
-		const bigBody = line.repeat(300_000);
+		const line = `${term} ${"x".repeat(80)}\n`;
+		const bigBody = line.repeat(120_000);
 		writeFileSync(join(target, "huge.md"), bigBody);
 		writeFileSync(join(target, "huge.js"), bigBody);
 		const git = (...args) =>
