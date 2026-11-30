@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import {
 	createReadStream,
 	existsSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 } from "node:fs";
@@ -44,6 +45,7 @@ import {
 	validateRun,
 	verdictAfterProve,
 } from "./run-schema.mjs";
+import { targetProfile } from "./target-profile.mjs";
 import { inspect, watch } from "./watch.mjs";
 
 export const STAGES = ["watch", "locate", "repro", "prove", "fix", "report"];
@@ -272,7 +274,6 @@ export function preflight(options) {
 
 const PAIRS = "fixtures/pairs/pairs.json";
 const SHA1 = /^[0-9a-f]{40}$/;
-const PAIR_MEMORY_MIB = 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 function readPairJson(path, missing) {
@@ -321,12 +322,6 @@ const headOf = (dir) => {
 	}
 };
 
-// Test-API calls that set state directly; prove refuses a test that uses one.
-const validRefusedCalls = (calls) =>
-	Array.isArray(calls) &&
-	calls.length <= 32 &&
-	calls.every((c) => typeof c === "string" && c !== "" && c.length <= 64);
-
 // One side of a pair: its single receipt build, its checkout at the manifest
 // commit with no tracked changes, and its built page inside that checkout.
 function pairSide({ folder, root, builds, side, commit }) {
@@ -367,23 +362,19 @@ function pairSide({ folder, root, builds, side, commit }) {
 export function pairOptions(issue) {
 	if (!Number.isSafeInteger(issue) || issue <= 0)
 		throw new Refusal("bad_argument", "--pair must be a positive integer");
+	const profile = targetProfile(issue);
 	const manifest = readPairJson(PAIRS, "pair_missing");
 	if (manifest?.schema !== "foley.pairs/1" || !Array.isArray(manifest.pairs))
 		throw new Refusal("pair_invalid", `${PAIRS} is not foley.pairs/1`);
 	const pair = manifest.pairs.find((p) => p?.issue === issue);
 	if (!pair) throw new Refusal("pair_missing", `issue ${issue} is not a pair`);
 	const runner = pair.runner ?? "vitest";
-	const memory = pair.memory_mib;
-	const refused = manifest.refused_test_calls ?? [];
 	const valid =
-		validRefusedCalls(refused) &&
 		httpsUrl(pair.url) &&
 		SHA1.test(pair.bug_commit ?? "") &&
 		SHA1.test(pair.fix_commit ?? "") &&
 		SHA256.test(pair.recording?.sha256 ?? "") &&
-		Object.hasOwn(RUNNERS, runner) &&
-		(memory === undefined ||
-			(Number.isSafeInteger(memory) && memory >= 256 && memory <= 8192));
+		Object.hasOwn(RUNNERS, runner);
 	if (!valid) throw new Refusal("pair_invalid", `pair ${issue} is malformed`);
 	const root = join(out(), "pairs", String(issue));
 	if (!existsSync(root))
@@ -407,19 +398,15 @@ export function pairOptions(issue) {
 		issue,
 		issueUrl: pair.url,
 		reportTitle: pair.title,
-		testNotes:
-			typeof manifest.test_notes === "string" ? manifest.test_notes : undefined,
-		appNotes:
-			typeof manifest.app_notes === "string" ? manifest.app_notes : undefined,
-		refusedTestCalls: refused,
+		testNotes: profile.testNotes,
+		appNotes: profile.appNotes,
+		refusedTestCalls: profile.refusedTestCalls,
 		revision: pair.bug_commit,
 		runner,
 		target: resolved.bug.checkout,
 		fixedTarget: resolved.fixed.checkout,
 		pageDirs: [resolved.bug.page, resolved.fixed.page],
-		// A real target's Vitest needs more than prove's 256 MiB default; pairs
-		// default to 1024 MiB, as test/pairs/prove-pair.mjs does.
-		memoryMiB: memory ?? PAIR_MEMORY_MIB,
+		memoryMiB: profile.memoryMiB,
 		recordingSha256: pair.recording.sha256,
 		pair: { issue, bug_commit: pair.bug_commit, fix_commit: pair.fix_commit },
 	};
@@ -868,13 +855,28 @@ async function checkedOnFixed(ctx, replay) {
 }
 
 // The bug page a retake starts from: a pair's built page, whose app folder
-// (the page is <app>/build) the target's own Vite can rebuild, or a target
-// that is itself a static page.
+// (the page is <app>/build) the target's own Vite can rebuild, a target that
+// is itself a static page, or the app folder a non-pair Vite target keeps
+// (for example excalidraw-app with no root index.html).
 function pageBuildOf(o) {
-	if (!o.pageDirs)
-		return existsSync(join(o.target, "index.html"))
-			? { pageDir: o.target }
-			: null;
+	if (!o.pageDirs) {
+		if (existsSync(join(o.target, "index.html")))
+			return { pageDir: o.target };
+		if (!existsSync(join(o.target, "node_modules", "vite"))) return null;
+		let names;
+		try {
+			names = readdirSync(o.target, { withFileTypes: true })
+				.filter((entry) => entry.isDirectory())
+				.map((entry) => entry.name)
+				.sort();
+		} catch {
+			return null;
+		}
+		for (const name of names)
+			if (existsSync(join(o.target, name, "index.html")))
+				return { pageDir: join(o.target, name), appDir: name };
+		return null;
+	}
 	const app = dirname(relative(o.target, o.pageDirs[0]));
 	const vite = existsSync(join(o.target, "node_modules", "vite"));
 	return {

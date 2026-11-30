@@ -464,3 +464,76 @@ test("TC-FIX-6", { timeout: 240000 }, async () => {
 		});
 	});
 });
+
+test("TC-FIX-7/retake-poster", { timeout: 240000 }, async () => {
+	// The retake video stands on a frame after the first step, and a run with
+	// no model calls and a reason-less rejection still renders.
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	await temporary(async (runDir) => {
+		const shot = join(runDir, "fix", "retake", "screenshots", "001.png");
+		mkdirSync(join(runDir, "fix", "retake", "screenshots"), { recursive: true });
+		writeFileSync(
+			shot,
+			readFileSync(join(runDir, "screenshots", "step-1.png")),
+		);
+		fixedRun(runDir, {
+			retake: {
+				status: "failure_gone",
+				video: "fix/retake/retake.mp4",
+				replay: "fix/retake/replay.json",
+				screenshots: ["fix/retake/screenshots/001.png"],
+			},
+		});
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				await view.page.waitForFunction(() =>
+					[...document.querySelectorAll(".retake video")].every(
+						(video) => video.readyState >= 1,
+					),
+				);
+				const poster = await view.page
+					.locator(".retake video")
+					.nth(1)
+					.getAttribute("poster");
+				assert.ok(
+					typeof poster === "string" && poster.startsWith("data:"),
+					"Retake video has no poster frame",
+				);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+	await temporary(async (runDir) => {
+		fixedRun(runDir, {
+			status: "refused_isolation",
+			reason: undefined,
+			summary: undefined,
+			patch: undefined,
+			files: undefined,
+			upstream: undefined,
+			retake: undefined,
+		});
+		const run = JSON.parse(
+			readFileSync(join(runDir, "run.json"), "utf8"),
+		);
+		delete run.model_calls;
+		delete run.fix.reason;
+		writeJson(join(runDir, "run.json"), run);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				assert.match(
+					// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+					await view.page.getByTestId("fix").innerText(),
+					/refused isolation/i,
+				);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+});

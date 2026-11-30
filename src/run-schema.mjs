@@ -224,7 +224,14 @@ function validFix(f) {
 		optional(f.upstream, insideRun) &&
 		optional(f.files, paths) &&
 		optional(f.retake, validRetake) &&
-		(f.status !== "patch_verified" || insideRun(f.patch))
+		(f.status !== "patch_verified" ||
+			(insideRun(f.patch) &&
+				Array.isArray(f.files) &&
+				f.files.length > 0 &&
+				isText(f.summary) &&
+				!hasCredentialShape(f.summary) &&
+				isObject(f.retake) &&
+				f.retake.status === "failure_gone"))
 	);
 }
 
@@ -357,7 +364,7 @@ export function requiredArtifacts(run, stages, replay) {
 					: []),
 				has("prove") && "proof.json",
 				run?.test?.path,
-				...fixArtifacts(has("fix") ? run?.fix : null),
+				...fixArtifacts(run?.fix),
 				"comment.md",
 				"run.json",
 				"replay.html",
@@ -409,14 +416,60 @@ function verifiedSemantics(manifest, run, replay, proof, test) {
 	);
 }
 
+const samePredicate = (a, b) =>
+	typeof a === "string" && typeof b === "string"
+		? a.trim() === b.trim()
+		: a === b;
+
 // True unless the run claims a verified patch that its records do not show:
 // a kept test, and an accepted round with the kept test passing twice on the
 // bug build with the patch, the nearby tests passing, and a retake where the
-// failure is gone (or no page to build one from).
-function supportedPatch(run, fix) {
+// failure is gone, backed by the stage manifest and the retake replay.
+async function supportedPatch(run, fix, proof, runDir) {
 	if (run.fix?.status !== "patch_verified") return true;
+	if (proof?.stages?.fix !== "patch_verified") return false;
 	const round = fix?.rounds?.at(-1);
 	const retake = round?.retake?.status;
+	const files = fix?.files;
+	const changed =
+		Array.isArray(files) &&
+		files.length > 0 &&
+		files.every(
+			(file) =>
+				typeof file?.path === "string" &&
+				typeof file?.sha256_before === "string" &&
+				typeof file?.sha256_after === "string" &&
+				file.sha256_before !== file.sha256_after,
+		) &&
+		Array.isArray(run.fix.files) &&
+		JSON.stringify([...run.fix.files].sort()) ===
+			JSON.stringify(files.map((file) => file.path).sort());
+	const agreed =
+		retake === "failure_gone" &&
+		run.fix.retake?.status === "failure_gone" &&
+		round?.retake?.video === run.fix.retake.video &&
+		round?.retake?.replay === run.fix.retake.replay &&
+		JSON.stringify(round?.retake?.screenshots) ===
+			JSON.stringify(run.fix.retake.screenshots);
+	let replayOk = false;
+	if (agreed && insideRun(run.fix.retake.replay)) {
+		try {
+			const replay = JSON.parse(
+				await readFile(join(runDir, run.fix.retake.replay), "utf8"),
+			);
+			const last = replay?.attempts?.at(-1);
+			replayOk =
+				replay?.observed === false &&
+				!last?.observed_before &&
+				samePredicate(last?.predicate_value, run.predicate?.expected) &&
+				samePredicate(
+					round.retake.predicate_value,
+					last?.predicate_value,
+				);
+		} catch {
+			replayOk = false;
+		}
+	}
 	return (
 		isObject(run.test) &&
 		fix?.status === "patch_verified" &&
@@ -428,9 +481,8 @@ function supportedPatch(run, fix) {
 		round.kept_test.every((r) => r?.exitCode === 0) &&
 		Array.isArray(round.nearby?.files) &&
 		(round.nearby.files.length === 0 || round.nearby.exitCode === 0) &&
-		(retake === "failure_gone" ||
-			(retake === "unavailable" && run.fix.retake === undefined)) &&
-		retake === (run.fix.retake?.status ?? "unavailable")
+		changed &&
+		replayOk
 	);
 }
 
@@ -504,7 +556,8 @@ export async function checkCoreProof(runDir) {
 		entries.every(([path, digest]) => traced.get(path) === digest) &&
 		JSON.stringify(listed) === JSON.stringify(required);
 	if (!exact) return { status: "incomplete" };
-	if (!supportedPatch(run, fixRecord)) return { status: "patch_unsupported" };
+	if (!(await supportedPatch(run, fixRecord, proof, runDir)))
+		return { status: "patch_unsupported" };
 	const identity =
 		run?.issue_url === proof.issue_url &&
 		run?.target_revision === proof.target_revision &&

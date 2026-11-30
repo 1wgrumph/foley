@@ -65,12 +65,17 @@ fi
 # Node runs one script; a second file would only be its argument.
 [ "$runner" != node-test ] || [ "$#" -eq 1 ] || usage
 for file in "$@"; do
-	case $file in '' | /* | .* | */.* | *//* | */ | *[!A-Za-z0-9_./@+-]*)
+	case $file in '' | /* | .* | */.* | *//* | */ | -* | *[!A-Za-z0-9_./@+-]*)
 		echo "isolate.sh: FILE must be a relative path inside the target" >&2
 		exit 2
 		;;
 	esac
 done
+# A leading dash would be parsed as an option by the target runner: prefix
+# each test path with ./ so it cannot be read as a flag.
+if [ "$runner" != vite-build ]; then
+	set -- $(printf './%s ' "$@")
+fi
 # shellcheck disable=SC2016 # the inner script expands its own positional arguments
 exec unshare --user --map-root-user --net --mount --pid --fork --kill-child --mount-proc \
 	sh -eu -c '

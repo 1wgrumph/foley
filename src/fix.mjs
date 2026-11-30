@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import {
 	cpSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -66,10 +67,33 @@ const SYSTEM = [
 
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 const tail = (text) => String(text ?? "").slice(-FEEDBACK_CHARS);
+const withheld = "test output withheld (credential shape)";
 const isRecord = (v) =>
 	v !== null && typeof v === "object" && !Array.isArray(v);
 const text = (v, limit) =>
 	typeof v === "string" && v.length > 0 && v.length <= limit;
+// The target's own test runner refuses these segments (tools/isolate.sh).
+const isolateRefused = (file) =>
+	!file ||
+	file.startsWith("/") ||
+	file.startsWith(".") ||
+	file.includes("/.") ||
+	file.includes("//") ||
+	file.endsWith("/") ||
+	file.startsWith("-") ||
+	/[^\w./@+\-]/.test(file);
+// A regular file whose real path stays directly under its real root.
+const confined = (root, file) => {
+	try {
+		const realRoot = realpathSync(root);
+		return (
+			realpathSync(join(realRoot, file)) === join(realRoot, file) &&
+			statSync(join(realRoot, file)).isFile()
+		);
+	} catch {
+		return false;
+	}
+};
 
 // Read-only Git in the target; hooks and fsmonitor never run.
 const git = (dir, ...args) =>
@@ -127,13 +151,14 @@ function checkFile(root, tracked, file) {
 	if (!insideRun(file)) return { rule: "path_outside_target" };
 	if (!isSourceFile(file)) return { rule: "not_source_file" };
 	if (!tracked.has(file)) return { rule: "file_missing" };
-	const full = join(root, file);
+	const full = join(realpathSync(root), file);
 	try {
-		if (realpathSync(full) !== full || !statSync(full).isFile())
-			return { rule: "path_outside_target" };
+		const stat = lstatSync(full);
+		if (stat.isSymbolicLink() || !stat.isFile()) return { rule: "path_outside_target" };
 	} catch {
 		return { rule: "file_missing" };
 	}
+	if (!confined(root, file)) return { rule: "path_outside_target" };
 	return { file };
 }
 
@@ -173,7 +198,9 @@ function applyEdit(e, root, tracked, files) {
  * patched text), edits, summary} or {rule, edit} naming the first broken rule
  * and the 1-based edit it broke at; a rejected value is never quoted back.
  */
-export function checkPatch(output, root, tracked = trackedFiles(root)) {
+export function checkPatch(output, root, tracked) {
+	root = realpathSync(root);
+	tracked ??= trackedFiles(root);
 	const edits = output?.edits;
 	if (
 		!isRecord(output) ||
@@ -202,8 +229,9 @@ export function checkPatch(output, root, tracked = trackedFiles(root)) {
 
 // A tracked file that cannot be read as text (a link to a folder) has no lines.
 const readable = (root, file) => {
+	if (!confined(root, file)) return [];
 	try {
-		return readLines(root, file);
+		return readLines(realpathSync(root), file);
 	} catch {
 		return [];
 	}
@@ -211,6 +239,8 @@ const readable = (root, file) => {
 
 // The first source lines of the target that contain a fixed string.
 function grep(pattern, root, tracked) {
+	if (hasCredentialShape(pattern))
+		return { error: RULES.credential_shape };
 	if (!text(pattern, 200) || /[\r\n]/.test(pattern))
 		return { error: "grep takes one line of at most 200 characters" };
 	const hits = [];
@@ -218,7 +248,10 @@ function grep(pattern, root, tracked) {
 		for (const [i, line] of readable(root, file).entries())
 			if (line.includes(pattern) && hits.length < GREP_HITS)
 				hits.push({ file, line: i + 1, text: line.trim().slice(0, 200) });
-	return { grep: pattern, hits };
+	const result = { grep: pattern, hits };
+	return hasCredentialShape(JSON.stringify(result))
+		? { error: RULES.credential_shape }
+		: result;
 }
 
 // One grep or read turn. Results are bounded and come only from tracked
@@ -230,7 +263,10 @@ function runTool(output, root, tracked) {
 	if (checked.rule) return { error: RULES[checked.rule] };
 	if (!Number.isSafeInteger(line) || line < 1)
 		return { error: "read.line must be a positive integer" };
-	return { read: { file, ...excerpt(readLines(root, file), line) } };
+	const result = { read: { file, ...excerpt(readLines(root, file), line) } };
+	return hasCredentialShape(JSON.stringify(result))
+		? { error: RULES.credential_shape }
+		: result;
 }
 
 const toolCall = (output) =>
@@ -241,8 +277,12 @@ const toolCall = (output) =>
 // Writes each patched file at its target path under dir.
 function layer(dir, files) {
 	for (const [file, body] of files) {
-		mkdirSync(dirname(join(dir, file)), { recursive: true });
-		writeFileSync(join(dir, file), body);
+		const dest = join(dir, file);
+		mkdirSync(dirname(dest), { recursive: true });
+		try {
+			if (!lstatSync(dest).isFile()) rmSync(dest, { recursive: true, force: true });
+		} catch {}
+		writeFileSync(dest, body);
 	}
 }
 
@@ -253,9 +293,14 @@ const TEST_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
  * name a patched module, then those beside one, smaller files first in each
  * group. Files over 64 KiB and the kept test are left out.
  */
-export function nearbyTests(root, patched, tracked = trackedFiles(root)) {
-	const tests = [...tracked]
-		.filter((f) => TEST_PATTERN.test(f) && f !== TEST_FILE)
+export function nearbyTests(root, patched, tracked) {
+	root = realpathSync(root);
+	tracked ??= trackedFiles(root);
+	const candidates = [...tracked].filter(
+		(f) => TEST_PATTERN.test(f) && f !== TEST_FILE && !isolateRefused(f),
+	);
+	const tests = candidates
+		.filter((file) => confined(root, file))
 		.map((file) => ({ file, size: statSync(join(root, file)).size }))
 		.filter((t) => t.size <= NEARBY_BYTES)
 		.sort((a, b) => a.size - b.size || a.file.localeCompare(b.file));
@@ -265,7 +310,12 @@ export function nearbyTests(root, patched, tracked = trackedFiles(root)) {
 			.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
 	);
 	const names = (t) => {
-		const body = readFileSync(join(root, t.file), "utf8");
+		let body;
+		try {
+			body = readFileSync(join(root, t.file), "utf8");
+		} catch {
+			return false;
+		}
 		return stems.some((s) => new RegExp(`\\b${s}\\b`).test(body));
 	};
 	const beside = (t) => patched.some((f) => dirname(f) === dirname(t.file));
@@ -358,14 +408,22 @@ async function baseline(ctx, files) {
 
 // Whether the bug page serves each patched file unchanged from the source, so
 // a copy of the page with the patch applied is the patched page.
-const servesSource = (ctx, files) =>
-	[...files.keys()].every((file) => {
-		const served = join(ctx.pageBuild.pageDir, file);
-		return (
-			existsSync(served) &&
-			readFileSync(served).equals(readFileSync(join(ctx.targetDir, file)))
-		);
+const servesSource = (ctx, files) => {
+	if (ctx.pageBuild.appDir) return false;
+	if (existsSync(join(ctx.targetDir, "node_modules", "vite"))) return false;
+	return [...files.keys()].every((file) => {
+		const pageDir = ctx.pageBuild.pageDir;
+		if (!confined(pageDir, file) || !confined(ctx.targetDir, file))
+			return false;
+		try {
+			return readFileSync(join(pageDir, file)).equals(
+				readFileSync(join(ctx.targetDir, file)),
+			);
+		} catch {
+			return false;
+		}
 	});
+};
 
 // Builds the page the retake replays: a copy of the bug page with the patch
 // applied when the page serves the source files as they are, otherwise the
@@ -377,7 +435,16 @@ async function patchedPage(ctx, files, dir) {
 	if (servesSource(ctx, files)) {
 		cpSync(pageDir, page, {
 			recursive: true,
-			filter: (src) => !relative(pageDir, src).split("/").includes(".git"),
+			filter: (src) => {
+				const rel = relative(pageDir, src).split("/");
+				if (rel.includes(".git") || rel.includes("node_modules"))
+					return false;
+				try {
+					return !lstatSync(src).isSymbolicLink();
+				} catch {
+					return false;
+				}
+			},
 		});
 		layer(page, files);
 		return { page };
@@ -424,16 +491,26 @@ async function retake(ctx, files, dir) {
 		await server.close();
 	}
 	const last = replay.attempts.at(-1);
-	const value = last?.predicate_value;
-	const status =
-		replay.observed || last?.observed_before
-			? "shows_failure"
-			: sameValue(value, ctx.predicate.expected)
+	const raw = last?.predicate_value;
+	const credential =
+		typeof raw === "string" && hasCredentialShape(raw);
+	const value = credential ? "unavailable" : (raw ?? "unavailable");
+	const stepFailed = replay.events.some((event) =>
+		["action_error", "blocked", "dropped_action"].includes(event.type),
+	);
+	const shows = replay.observed || last?.observed_before;
+	const status = shows
+		? "shows_failure"
+		: // A failed step or a withheld value proves nothing, even when the
+			// value happens to read as expected.
+			credential || stepFailed
+			? "inconclusive"
+			: sameValue(raw, ctx.predicate.expected)
 				? "failure_gone"
 				: "inconclusive";
 	return {
 		status,
-		predicate_value: value ?? "unavailable",
+		predicate_value: value,
 		video: `${RETAKE_DIR}/${RETAKE_VIDEO}`,
 		replay: `${RETAKE_DIR}/replay.json`,
 		screenshots: replay.screenshots.map((s) => `${RETAKE_DIR}/${s.path}`),
@@ -444,6 +521,7 @@ const REJECTION = {
 	shows_failure: "retake_shows_failure",
 	inconclusive: "retake_inconclusive",
 	page_build_failed: "page_build_failed",
+	unavailable: "retake_unavailable",
 };
 
 // Checks one valid patch in a disposable folder: the kept test twice, the
@@ -460,12 +538,14 @@ async function verify(ctx, patch) {
 		for (let i = 0; i < 2; i++) {
 			const run = await runIsolated(ctx.targetDir, candidate, ctx.limits);
 			round.kept_test.push({ exitCode: run.exitCode });
-			if (run.exitCode !== 0)
+			if (run.exitCode !== 0) {
+				const output = tail(run.output);
 				return {
 					...round,
 					reason: run.timedOut ? "timeout" : "test_still_fails",
-					output: tail(run.output),
+					output: hasCredentialShape(output) ? withheld : output,
 				};
+			}
 		}
 		const selected = nearbyTests(ctx.targetDir, round.files, ctx.tracked);
 		const { passing, failing_on_bug_build } = await baseline(ctx, selected);
@@ -473,21 +553,30 @@ async function verify(ctx, patch) {
 		if (passing.length) {
 			const run = await runTests(ctx, candidate, passing);
 			round.nearby.exitCode = run.exitCode;
-			if (run.exitCode !== 0)
+			if (run.exitCode !== 0) {
+				const output = tail(run.output);
 				return {
 					...round,
 					reason: "nearby_tests_failed",
-					output: tail(run.output),
+					output: hasCredentialShape(output) ? withheld : output,
 				};
+			}
 		}
 		if (!ctx.pageBuild) {
 			round.retake = { status: "unavailable" };
-			return { ...round, reason: "accepted" };
+			return { ...round, reason: "retake_unavailable" };
 		}
 		const shot = await retake(ctx, patch.files, dir);
 		round.retake = shot;
 		const reason = REJECTION[shot.status] ?? "accepted";
-		return { ...round, reason, ...(shot.output && { output: shot.output }) };
+		const output = shot.output && tail(shot.output);
+		return {
+			...round,
+			reason,
+			...(shot.output && {
+				output: hasCredentialShape(output) ? withheld : output,
+			}),
+		};
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -513,8 +602,9 @@ async function keep(ctx, patch) {
 	if (ctx.fixedTargetDir) {
 		const upstream = [...patch.files.keys()]
 			.map((file) => {
-				const fixed = join(ctx.fixedTargetDir, file);
-				const after = existsSync(fixed) ? readFileSync(fixed, "utf8") : "";
+				const after = confined(ctx.fixedTargetDir, file)
+					? readFileSync(join(ctx.fixedTargetDir, file), "utf8")
+					: "";
 				return unifiedDiff(file, before(file), after);
 			})
 			.join("");
@@ -533,10 +623,12 @@ function brief(ctx, { anchors, bugOutput, reportTitle, targetRevision }) {
 		predicate: ctx.predicate,
 		anchors,
 	});
-	const code = found.map((a) => ({
-		file: a.file,
-		...excerpt(readLines(ctx.targetDir, a.file), a.line),
-	}));
+	const code = found
+		.filter((a) => confined(ctx.targetDir, a.file))
+		.map((a) => ({
+			file: a.file,
+			...excerpt(readLines(ctx.targetDir, a.file), a.line),
+		}));
 	return {
 		anchors: found,
 		content: JSON.stringify({
@@ -552,15 +644,19 @@ function brief(ctx, { anchors, bugOutput, reportTitle, targetRevision }) {
 	};
 }
 
-const feedback = (round) =>
-	JSON.stringify({
+const feedback = (round) => {
+	const shown = round.retake?.predicate_value;
+	return JSON.stringify({
 		rejected: round.reason,
 		...(round.rule && { rule: RULES[round.rule], edit: round.edit }),
-		...(round.retake?.predicate_value !== undefined && {
-			retake_page_shows: round.retake.predicate_value,
-		}),
-		...(round.output && { output: round.output }),
+		...(shown !== undefined &&
+			!hasCredentialShape(String(shown)) && {
+				retake_page_shows: shown,
+			}),
+		...(round.output &&
+			!hasCredentialShape(round.output) && { output: round.output }),
 	});
+};
 
 // One reply: a grep or read is answered while turns are left; anything else
 // is a patch round, checked and, when valid, verified. Returns the round

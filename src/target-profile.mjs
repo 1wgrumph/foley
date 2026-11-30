@@ -1,7 +1,7 @@
 // The Excalidraw target profile that census, evaluation and pair runs share:
 // the manifest's app and test notes, the test calls that set state directly,
-// and the Vitest memory limit. It duplicates pairOptions' profile reading so
-// bin/foley.mjs can use it without editing src/run.mjs.
+// and the Vitest memory limit. The single reader of that profile; pairOptions
+// uses it too.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Refusal } from "./run.mjs";

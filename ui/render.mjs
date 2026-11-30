@@ -107,6 +107,7 @@ const mediaPaths = (run) =>
 		[
 			run.recording,
 			run.fix?.retake?.video,
+			...(run.fix?.retake?.screenshots ?? []),
 			...(run.frames ?? []).map((f) => f.path),
 			...(run.replay?.screenshots ?? []).map((f) => f.path),
 		].filter(Boolean),
@@ -197,7 +198,7 @@ async function fixView(root, run) {
 		upstream_text: run.fix.upstream
 			? shownDiff(await optional(root, run.fix.upstream))
 			: null,
-		cost_micro_usd: run.model_calls
+		cost_micro_usd: (run.model_calls ?? [])
 			.filter((c) => c.stage === "fix")
 			.reduce(
 				(sum, c) => sum + (c.cost_micro_usd ?? 0) + (c.booked_micro_usd ?? 0),

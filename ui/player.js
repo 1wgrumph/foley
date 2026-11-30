@@ -540,7 +540,9 @@ function fixPanel({ run, fix }) {
 		.join(" · ");
 	byId("fix-summary").replaceChildren(
 		chip(
-			verified ? "Patch verified" : `Patch rejected · ${human(fix.reason)}`,
+			verified
+				? "Patch verified"
+				: `Patch rejected · ${human(fix.reason ?? fix.status)}`,
 			verified,
 		),
 		document.createTextNode(` ${fix.summary ?? ""}`),
@@ -571,7 +573,7 @@ function fixPanel({ run, fix }) {
 }
 
 // One labelled video for the retake view, kept across redraws.
-function retakeVideo(id, url, label) {
+function retakeVideo(id, url, label, poster) {
 	const box = byId(id);
 	const current = box.querySelector("video");
 	if (current?.getAttribute("src") === url) return;
@@ -586,6 +588,7 @@ function retakeVideo(id, url, label) {
 	media.preload = "auto";
 	media.setAttribute("aria-label", label);
 	media.src = url;
+	if (poster) media.poster = poster;
 	box.replaceChildren(media);
 }
 
@@ -598,10 +601,14 @@ function retakePanel({ run, fix }) {
 		asset(run.recording),
 		"Reporter recording on the bug build",
 	);
+	// The video starts while the page loads: its first frame is blank white.
+	// A frame after the first step stands in until playback begins.
+	const poster = asset((retake.screenshots ?? [])[0]);
 	retakeVideo(
 		"retake-after",
 		asset(retake.video),
 		"Foley's retake of the same steps on the patched build",
+		poster,
 	);
 	const value = list(fix.turns).findLast((t) => t.retake)?.retake?.value;
 	byId("retake-tag").textContent =

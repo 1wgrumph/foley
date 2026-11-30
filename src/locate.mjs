@@ -173,7 +173,7 @@ const STOP = new Set(["type", "value", "name", "data", "state", "length"]);
 const IDENTIFIER = /^[A-Za-z_$][\w$]{2,63}$/;
 
 // Search terms for code: identifiers of the predicate's subject (its path keys
-// or selector names) and its expected and observed text.
+// or selector names) and the lines of its expected and observed text.
 function codeTerms(p) {
 	const terms = new Set();
 	for (const key of p?.path ?? [])
@@ -184,8 +184,11 @@ function codeTerms(p) {
 	))
 		terms.add(name);
 	for (const value of [p?.expected, p?.observed, p?.message])
-		if (typeof value === "string" && value.trim().length >= 3)
-			terms.add(value.trim().slice(0, 80));
+		if (typeof value === "string")
+			for (const line of value.split(/[\r\n]+/)) {
+				const term = line.trim().slice(0, 80);
+				if (term.length >= 3 && !STOP.has(term)) terms.add(term);
+			}
 	return [...terms];
 }
 
