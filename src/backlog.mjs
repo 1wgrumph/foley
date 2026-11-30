@@ -43,10 +43,14 @@ function validCensus(census) {
 	);
 }
 
+// A journal written before the fix stage existed lists the stages without it.
+const LEGACY_STAGES = STAGES.filter((name) => name !== "fix");
+
 function validState(s, issue) {
+	const order = s?.completed?.includes?.("fix") ? STAGES : LEGACY_STAGES;
 	const prefix =
 		Array.isArray(s?.completed) &&
-		s.completed.every((name, i) => name === STAGES[i]);
+		s.completed.every((name, i) => name === order[i]);
 	return (
 		s?.schema === "foley.backlog-state/1" &&
 		s.issue === issue &&

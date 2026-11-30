@@ -198,3 +198,43 @@ test("TC-R09-4", { timeout: 120000 }, async () => {
 		),
 	);
 });
+
+// A journal written before the fix stage existed lists five stages. A
+// complete one is kept as it is; an unfinished one resumes through fix.
+test("TC-R09-1/legacy-journal", { timeout: 120000 }, async () => {
+	const backlog = await product("src/backlog.mjs", "backlog");
+	await temporary((root) =>
+		withEmber(root, [reply, reply], async ({ server, callEmber }) => {
+			const opts = config(root, callEmber);
+			const census = censusOf([eligible, eligible]);
+			assert.equal((await backlog(structuredClone(census), opts)).status, "ok");
+			const legacy = (issue, completed, status) => {
+				const path = join(opts.runRoot, String(issue), "state.json");
+				const state = readJson(path);
+				delete state.attempts.fix;
+				delete state.results.fix;
+				if (!completed.includes("report")) delete state.results.report;
+				writeFileSync(
+					path,
+					JSON.stringify({ ...state, completed, status }, null, 2),
+				);
+				return path;
+			};
+			legacy(
+				1,
+				["watch", "locate", "repro", "prove", "report"],
+				"proof_verified",
+			);
+			const resumed = legacy(2, ["watch", "locate", "repro", "prove"], null);
+			const result = await backlog(structuredClone(census), opts);
+			assert.equal(result.status, "ok");
+			assert.ok(result.report.every((row) => row.status === "proof_verified"));
+			assert.deepEqual(readJson(resumed).completed, stageNames);
+			assert.equal(
+				server.requests.length,
+				2,
+				"No stage with a model call ran again",
+			);
+		}),
+	);
+});
