@@ -79,9 +79,7 @@ const VALUES = {
 		return {
 			available: true,
 			value:
-				typeof read.value === "string"
-					? read.value.slice(0, 200)
-					: read.value,
+				typeof read.value === "string" ? read.value.slice(0, 200) : read.value,
 		};
 	},
 };

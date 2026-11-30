@@ -425,11 +425,7 @@ const samePredicate = (a, b) =>
 		? a.trim() === b.trim()
 		: a === b;
 
-const RETAKE_FAILED = new Set([
-	"action_error",
-	"blocked",
-	"dropped_action",
-]);
+const RETAKE_FAILED = new Set(["action_error", "blocked", "dropped_action"]);
 
 const retakeAvailable = (attempt) =>
 	attempt?.predicate_available !== undefined
@@ -454,8 +450,7 @@ export function retakeEvidenceOk(replay, predicate, fixRetake) {
 	)
 		return false;
 	if (!retakeAvailable(last)) return false;
-	if (!samePredicate(last.predicate_value, predicate.expected))
-		return false;
+	if (!samePredicate(last.predicate_value, predicate.expected)) return false;
 	if (fixRetake !== undefined) {
 		if (!retakeAvailable(fixRetake)) return false;
 		if (!samePredicate(fixRetake.predicate_value, last.predicate_value))

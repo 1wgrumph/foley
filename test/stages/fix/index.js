@@ -592,10 +592,10 @@ test("TC-FIX-8/credential-brief", { timeout: 240000 }, async () => {
 				);
 				for (const name of ["fix/patch.diff", "fix/upstream.diff"])
 					if (existsSync(join(runDir, name)))
-				assert.ok(
-					!readFileSync(join(runDir, name), "utf8").includes(credential),
-					`Credential-shaped text reached ${name}`,
-				);
+						assert.ok(
+							!readFileSync(join(runDir, name), "utf8").includes(credential),
+							`Credential-shaped text reached ${name}`,
+						);
 			},
 		),
 	);
@@ -639,10 +639,7 @@ test("TC-FIX-8/root-vite", { timeout: 60000 }, async () => {
 			join(nested, "excalidraw-app", "index.html"),
 			"<!doctype html><html></html>\n",
 		);
-		assert.equal(
-			pageBuildOf({ target: nested })?.appDir,
-			"excalidraw-app",
-		);
+		assert.equal(pageBuildOf({ target: nested })?.appDir, "excalidraw-app");
 		const staticApp = join(root, "static-app");
 		mkdirSync(staticApp, { recursive: true });
 		writeFileSync(
@@ -769,10 +766,7 @@ test("TC-FIX-8/null-preserved", { timeout: 240000 }, async () => {
 			assert.equal(result.retake.predicate_value, null);
 			const record = readJson(join(runDir, "fix.json"));
 			assert.equal(record.rounds.at(-1).retake.predicate_value, null);
-			assert.equal(
-				record.rounds.at(-1).retake.predicate_available,
-				true,
-			);
+			assert.equal(record.rounds.at(-1).retake.predicate_available, true);
 		}),
 	);
 });
@@ -798,9 +792,7 @@ test("TC-FIX-8/web-asset-boundary", { timeout: 60000 }, async () => {
 			}).trim();
 		git("add", "notes.md");
 		git("commit", "-qm", "Add tracked notes");
-		const tracked = new Set(
-			git("ls-files").split("\n").filter(Boolean),
-		);
+		const tracked = new Set(git("ls-files").split("\n").filter(Boolean));
 		const files = new Map([
 			[
 				"logic.mjs",
@@ -846,15 +838,9 @@ test("TC-FIX-8/retake-failure-typed", { timeout: 240000 }, async () => {
 	try {
 		await fixScenario([modelReply(rightFix)], (result, { runDir }) => {
 			assert.equal(result.status, "patch_rejected");
-			assert.match(
-				String(result.rounds.at(-1).retake.status),
-				/failed/,
-			);
+			assert.match(String(result.rounds.at(-1).retake.status), /failed/);
 			assert.ok(existsSync(join(runDir, "fix.json")));
-			assert.equal(
-				readJson(join(runDir, "fix.json")).status,
-				"patch_rejected",
-			);
+			assert.equal(readJson(join(runDir, "fix.json")).status, "patch_rejected");
 		});
 	} finally {
 		delete process.env.FOLEY_FORCE_BROWSER_FAIL;

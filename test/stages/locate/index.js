@@ -120,8 +120,7 @@ test("TC-FIX-8/locate-budget", { timeout: 240000 }, async () => {
 		const bigBody = line.repeat(120_000);
 		writeFileSync(join(target, "huge.md"), bigBody);
 		writeFileSync(join(target, "huge.js"), bigBody);
-		const git = (...args) =>
-			runCommand("git", ["-C", target, ...args]).trim();
+		const git = (...args) => runCommand("git", ["-C", target, ...args]).trim();
 		git("add", "huge.md", "huge.js");
 		git("commit", "-qm", "Add huge common term files");
 		const revision = git("rev-parse", "HEAD");
@@ -131,7 +130,12 @@ test("TC-FIX-8/locate-budget", { timeout: 240000 }, async () => {
 			expected: term,
 			observed: "Ready",
 		};
-		const anchors = codeAnchors({ targetDir: target, targetRevision: revision, predicate, anchors: [] });
+		const anchors = codeAnchors({
+			targetDir: target,
+			targetRevision: revision,
+			predicate,
+			anchors: [],
+		});
 		assert.deepEqual(anchors, []);
 	});
 });

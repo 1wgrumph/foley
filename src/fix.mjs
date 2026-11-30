@@ -447,8 +447,7 @@ export async function patchedPage(ctx, files, dir) {
 	if (servesSource(ctx, files)) {
 		// A checkout static page must provably come from the target; a
 		// build-output page is already the built assets.
-		const sameDir =
-			realpathSync(pageDir) === realpathSync(ctx.targetDir);
+		const sameDir = realpathSync(pageDir) === realpathSync(ctx.targetDir);
 		cpSync(pageDir, page, {
 			recursive: true,
 			filter: (src) => {
@@ -683,9 +682,7 @@ function brief(ctx, { anchors, bugOutput, reportTitle, targetRevision }) {
 			...excerpt(readLines(ctx.targetDir, a.file), a.line),
 		}))
 		.filter((item) => !hasCredentialShape(item.text));
-	const safeTest = hasCredentialShape(ctx.test)
-		? withheld
-		: ctx.test;
+	const safeTest = hasCredentialShape(ctx.test) ? withheld : ctx.test;
 	const safeOutput = tail(bugOutput);
 	return {
 		anchors: found.filter((a) => !hasCredentialShape(a.term)),
@@ -697,9 +694,7 @@ function brief(ctx, { anchors, bugOutput, reportTitle, targetRevision }) {
 			steps: ctx.steps,
 			failure: ctx.predicate,
 			kept_test: safeTest,
-			bug_build_output: hasCredentialShape(safeOutput)
-				? withheld
-				: safeOutput,
+			bug_build_output: hasCredentialShape(safeOutput) ? withheld : safeOutput,
 			code,
 		}),
 	};

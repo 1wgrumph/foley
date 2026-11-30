@@ -124,10 +124,7 @@ test("TC-FIX-8/predicate-availability", { timeout: 120000 }, async () => {
 	);
 	assert.equal(nullRead.available, true);
 	assert.equal(nullRead.value, null);
-	const missingRead = await predicateValue(
-		page({ available: false }),
-		canvas,
-	);
+	const missingRead = await predicateValue(page({ available: false }), canvas);
 	assert.equal(missingRead.available, false);
 	assert.equal(missingRead.value, undefined);
 });

@@ -863,9 +863,7 @@ export function pageBuildOf(o) {
 	if (!o.pageDirs) {
 		const vite = existsSync(join(o.target, "node_modules", "vite"));
 		if (existsSync(join(o.target, "index.html")))
-			return vite
-				? { pageDir: o.target, appDir: "." }
-				: { pageDir: o.target };
+			return vite ? { pageDir: o.target, appDir: "." } : { pageDir: o.target };
 		if (!vite) return null;
 		let names;
 		try {
