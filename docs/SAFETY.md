@@ -107,6 +107,38 @@ model call. If the failure shows there too after the Watch rounds are used up,
 the reproduction is recorded as `fixed_build_conflict`, no test is asked for
 and the issue is an `attempted_miss`.
 
+## Model-written patches
+
+`src/fix.mjs` asks Ember for a source patch only after a kept test. A patch is
+untrusted text and never touches the target checkout.
+
+- **Edits are checked before use.** At most 3 edits. Each names a tracked
+  file inside the target, with no absolute, parent or hidden path segment and
+  no symlink. Only source files qualify (`isSourceFile` in `src/locate.mjs`):
+  never a test, snapshot, fixture, locale, lockfile, configuration or
+  documentation file. Each search text occurs exactly once in its file;
+  search and replace are at most 4,000 characters; a reply with a credential
+  shape is refused. A refusal names the rule and the edit's position and
+  never quotes the rejected value.
+- **Applied only in the overlay.** The patched files and the kept test form
+  the sandbox's candidate layer over the read-only target, as for a test.
+- **Grep and read turns** return at most 20 lines, or one excerpt, from
+  tracked source files of the target.
+- **Kept only on Foley's evidence.** The kept test must pass twice with the
+  patch; the nearby target tests (at most 3: those that name a patched
+  module, then those beside one) that pass on the bug build must still pass;
+  and the retake must show the expected value and not the failure. A page
+  that shows neither is `retake_inconclusive`, not a pass.
+- **The patched page.** For a pair, the target's own Vite builds the app in
+  `tools/isolate.sh` (`vite-build`): the same namespaces, empty environment
+  and no network, with one empty host folder bound writable for the output.
+  For a static target the page is a copy with the patch applied. The page is
+  then served on loopback and driven by the scripted browser under the
+  origin lock below, so the patched code runs only in Chromium's sandbox.
+- **Checked again at the end.** `checkCoreProof` returns `patch_unsupported`
+  when the run claims a verified patch that the accepted round's records in
+  `fix.json` do not support.
+
 ## Browser origin lock
 
 `src/repro.mjs` drives Chromium through Playwright, in a fresh browser context

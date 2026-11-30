@@ -362,10 +362,13 @@ flowchart LR
   O --> T
   F --> T
   T --> I["test runs in a sandbox, bug and fixed builds"]
-  I --> D[Replay page, draft comment, core proof]
+  I --> X["fix: Ember proposes a patch"]
+  X --> K["Foley checks it in the sandbox and retakes the steps on the patched page"]
+  K --> D[Replay page, draft comment, core proof]
   G["spend governor, $9.00 stop"] -.guards.-> W
   G -.guards.-> P
   G -.guards.-> T
+  G -.guards.-> X
 ```
 
 Text version: watch turns the recording into ordered steps and one failure
@@ -374,7 +377,10 @@ Chromium until Foley's page check sees the failure, and for a pair replays
 the same actions on the fixed build, where the failure must not show. If it
 still shows there after the Watch rounds are used up, the run ends as a
 `fixed_build_conflict` miss with no test. prove
-asks for a regression test and runs it in a sandbox on both builds. report
+asks for a regression test and runs it in a sandbox on both builds. fix asks
+for a source patch and keeps it only when Foley's own checks pass, then
+records a retake: the reproducing steps replayed on a page built from the
+patched source, with the bug gone. report
 writes a draft comment, the replay page and a core-proof record. Every model
 call passes through the spend governor in `src/ember.mjs`.
 
@@ -386,6 +392,7 @@ call passes through the spend governor in `src/ember.mjs`.
 | locate (`src/locate.mjs`) | Nothing | Code lines come from the BRAN media-evidence adapter, a deterministic search of the target. No model call and no network socket |
 | repro (`src/repro.mjs`) | Looks at a screenshot and picks the next actions, including pointer actions at pixel coordinates. At most 25 steps per attempt and 3 attempts | Only declared actions run, and a turn with any invalid action runs none. The browser is locked to one local origin. `src/predicate.mjs` decides from the page. The model's own verdict is kept for display only. For a pair, a reproduction that the fixed build also shows does not count |
 | prove (`src/prove.mjs`) | Writes a test in the target's own runner, at most 4 rounds with runner output fed back | A test that uses a state-setting call the target's configuration refuses is not run. The test runs inside `tools/isolate.sh`. It is accepted only if it fails on the bug build with the condition's observed and expected values, passes on the fixed build, and repeats both results with no model call |
+| fix (`src/fix.mjs`) | Proposes at most 3 search-and-replace edits to source files, after at most 4 grep or read turns over the target's source. At most 3 patch rounds, with each rejection fed back | Each edit must name a tracked source file inside the target (never a test, snapshot, fixture, locale, lockfile or configuration file), its search text must occur exactly once, and the size is bounded. Edits go only into the sandbox's overlay layer. The patch is kept (`patch_verified`) only if the kept test passes twice on the bug build with it, the nearby target tests that pass on the bug build still pass, and a scripted replay of the reproducing steps on a page built from the patched source, recorded as video, shows the expected value and not the failure. Otherwise `patch_rejected` with the reason; the proof stands either way |
 | report (`src/report.mjs`) | Nothing | Writes a local draft. Foley has no code that posts to GitHub |
 
 `src/ember.mjs` is the only module that opens a network connection. It accepts
