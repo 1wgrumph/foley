@@ -538,7 +538,7 @@ test("TC-FIX-8/credential-brief", { timeout: 240000 }, async () => {
 				const logic = readFileSync(join(target, "logic.mjs"), "utf8");
 				writeFileSync(
 					join(target, "logic.mjs"),
-					`${logic}export const debug = "${credential}";\n`,
+					logic.replace(archiveSearch, `${archiveSearch}\n\t// ${credential}`),
 				);
 				const git = (...args) =>
 					execFileSync("git", ["-C", target, ...args], {
