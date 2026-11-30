@@ -718,7 +718,8 @@ test("TC-FIX-7/patch-unsupported", settings, async () => {
 			};
 			const accepted = [];
 			for (const [name, change] of Object.entries(changes))
-				if (await variant(ctx, checkCoreProof, name, change)) accepted.push(name);
+				if (await variant(ctx, checkCoreProof, name, change))
+					accepted.push(name);
 			assert.deepEqual(
 				accepted,
 				[],

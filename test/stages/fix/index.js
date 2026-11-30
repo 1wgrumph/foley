@@ -323,7 +323,13 @@ test("TC-FIX-7/symlink-nearby", { timeout: 60000 }, async () => {
 					GIT_COMMITTER_EMAIL: "fixture@example.invalid",
 				}),
 			}).trim();
-		git("add", "--", "link.test.mjs", "--dash.test.mjs", ".storybook/a.test.mjs");
+		git(
+			"add",
+			"--",
+			"link.test.mjs",
+			"--dash.test.mjs",
+			".storybook/a.test.mjs",
+		);
 		git("commit", "-qm", "Add symlinked and refused tests");
 		assert.deepEqual(
 			nearbyTests(target, ["logic.mjs"]).filter((f) => f !== "logic.test.mjs"),
@@ -389,8 +395,8 @@ test("TC-FIX-7/symlink-grep", { timeout: 240000 }, async () => {
 				assert.equal(result.rounds[0].kind, "grep");
 				const toolMessage = server.requests[1].body.messages.find(
 					(message) =>
-					typeof message.content === "string" &&
-					message.content.includes("tool_result"),
+						typeof message.content === "string" &&
+						message.content.includes("tool_result"),
 				);
 				const tool = JSON.parse(toolMessage.content);
 				assert.ok(
@@ -411,9 +417,7 @@ test("TC-FIX-7/no-retake", { timeout: 240000 }, async () => {
 			assert.equal(result.status, "patch_rejected");
 			assert.equal(result.reason, "retake_unavailable");
 			assert.equal(result.rounds.length, 3);
-			assert.ok(
-				result.rounds.every((r) => r.retake.status === "unavailable"),
-			);
+			assert.ok(result.rounds.every((r) => r.retake.status === "unavailable"));
 		},
 		{ pageBuild: null },
 	);
@@ -515,4 +519,3 @@ test("TC-FIX-7/valid-fix", { timeout: 60000 }, async () => {
 	};
 	assert.equal(validateRun(repaired), true);
 });
-

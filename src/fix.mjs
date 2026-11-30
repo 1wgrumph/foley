@@ -438,8 +438,7 @@ async function patchedPage(ctx, files, dir) {
 			recursive: true,
 			filter: (src) => {
 				const rel = relative(pageDir, src).split("/");
-				if (rel.includes(".git") || rel.includes("node_modules"))
-					return false;
+				if (rel.includes(".git") || rel.includes("node_modules")) return false;
 				try {
 					return !lstatSync(src).isSymbolicLink();
 				} catch {
@@ -493,8 +492,7 @@ async function retake(ctx, files, dir) {
 	}
 	const last = replay.attempts.at(-1);
 	const raw = last?.predicate_value;
-	const credential =
-		typeof raw === "string" && hasCredentialShape(raw);
+	const credential = typeof raw === "string" && hasCredentialShape(raw);
 	const value = credential ? "unavailable" : (raw ?? "unavailable");
 	const stepFailed = replay.events.some((event) =>
 		["action_error", "blocked", "dropped_action"].includes(event.type),
