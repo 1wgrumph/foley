@@ -309,6 +309,22 @@ export function unifiedDiff(file, before, after) {
 	}
 }
 
+// Test files in one sandbox run; the node:test runner takes one file per run.
+async function runTests(ctx, dir, files) {
+	const groups =
+		ctx.limits.runner === "node-test" ? files.map((f) => [f]) : [files];
+	let output = "";
+	for (const group of groups) {
+		const run = await runIsolated(ctx.targetDir, dir, {
+			...ctx.limits,
+			files: group,
+		});
+		output += run.output;
+		if (run.exitCode !== 0) return { exitCode: run.exitCode, output };
+	}
+	return { exitCode: 0, output };
+}
+
 // The nearby tests that pass on the bug build, run once per set: together, and
 // one by one only when the set fails, to leave out tests already failing.
 async function baseline(ctx, files) {
@@ -316,13 +332,12 @@ async function baseline(ctx, files) {
 	if (ctx.baselines.has(key)) return ctx.baselines.get(key);
 	const empty = join(ctx.scratch, "empty");
 	mkdirSync(empty, { recursive: true });
-	const run = (list) =>
-		runIsolated(ctx.targetDir, empty, { ...ctx.limits, files: list });
 	let passing = files;
-	if (files.length && (await run(files)).exitCode !== 0) {
+	if (files.length && (await runTests(ctx, empty, files)).exitCode !== 0) {
 		passing = [];
 		for (const file of files)
-			if ((await run([file])).exitCode === 0) passing.push(file);
+			if ((await runTests(ctx, empty, [file])).exitCode === 0)
+				passing.push(file);
 	}
 	const result = {
 		passing,
@@ -432,10 +447,7 @@ async function verify(ctx, patch) {
 		const { passing, failing_on_bug_build } = await baseline(ctx, selected);
 		round.nearby = { files: passing, failing_on_bug_build };
 		if (passing.length) {
-			const run = await runIsolated(ctx.targetDir, candidate, {
-				...ctx.limits,
-				files: passing,
-			});
+			const run = await runTests(ctx, candidate, passing);
 			round.nearby.exitCode = run.exitCode;
 			if (run.exitCode !== 0)
 				return {

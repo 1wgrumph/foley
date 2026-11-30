@@ -136,7 +136,7 @@ export function runIsolated(
 			layerPath(candidateDir),
 			String(memoryMiB),
 			String(backstop),
-			FILENAME,
+			...files,
 		],
 		{
 			env: { PATH: "/usr/bin:/bin" },
