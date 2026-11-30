@@ -122,7 +122,16 @@ test("TC-FIX-8/locate-budget", { timeout: 240000 }, async () => {
 		writeFileSync(join(target, "huge.js"), bigBody);
 		const git = (...args) => runCommand("git", ["-C", target, ...args]).trim();
 		git("add", "huge.md", "huge.js");
-		git("commit", "-qm", "Add huge common term files");
+		// Its own identity: the test must not depend on a global git config.
+		git(
+			"-c",
+			"user.name=foley-test",
+			"-c",
+			"user.email=foley-test@example.invalid",
+			"commit",
+			"-qm",
+			"Add huge common term files",
+		);
 		const revision = git("rev-parse", "HEAD");
 		const predicate = {
 			kind: "visible_text",
