@@ -17,6 +17,7 @@ import {
 	product,
 	readJson,
 	readLines,
+	rightFix,
 	runCommand,
 	sha256,
 	temporary,
@@ -43,7 +44,12 @@ const readIfPresent = (path) => (existsSync(path) ? readJson(path) : null);
 // W3-08: an owned directory collision prevents publishing the report file.
 test("TC-R09-1/report-error-not-complete", settings, async () => {
 	await scenario(
-		[watchReply, reproReply, { ...proveReply, hold: true }],
+		[
+			watchReply,
+			reproReply,
+			{ ...proveReply, hold: true },
+			modelReply(rightFix),
+		],
 		async (ctx) => {
 			const child = ctx.start(ctx.backlogArgs);
 			await ctx.server.waitForRequests(3, 60000);
@@ -63,7 +69,7 @@ test("TC-R09-1/report-error-not-complete", settings, async () => {
 			assertExit(await ctx.start(ctx.backlogArgs).done, 0);
 			assert.equal(
 				ctx.server.requests.length,
-				3,
+				4,
 				"Report repair repeated completed model stages",
 			);
 			assert.equal(ctx.readReport()[0].status, "proof_verified");
@@ -525,14 +531,14 @@ test("TC-R06-7/watch-round", settings, async () => {
 		predicate: { ...archive.predicate, observed: "Ready" },
 	});
 	await scenario(
-		[holdsBefore, watchReply, reproReply, proveReply],
+		[holdsBefore, watchReply, reproReply, proveReply, modelReply(rightFix)],
 		async (ctx) => {
 			assertExit(await ctx.start(ctx.runArgs).done, 0);
 			assert.equal((await checkCoreProof(ctx.runDir)).status, "ok");
 			const run = ctx.readRun();
 			assert.deepEqual(
 				run.model_calls.map((call) => call.stage),
-				["watch", "watch", "repro", "prove"],
+				["watch", "watch", "repro", "prove", "fix"],
 			);
 			const feedback = ctx.server.requests[1].body.messages[1].content.find(
 				(part) => part.type === "text" && part.text.startsWith("Earlier round"),

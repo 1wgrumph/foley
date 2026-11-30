@@ -867,13 +867,12 @@ async function checkedOnFixed(ctx, replay) {
 	return checked;
 }
 
-// The page a retake replays: a pair's app folder, built with the target's own
-// Vite (its page is <app>/build), or a target that is itself a static page.
+// The page a retake replays: a pair's app folder (its page is <app>/build),
+// built with the target's own Vite, or a target that is itself a static page.
 function pageBuildOf(o) {
-	if (o.pageDirs) {
-		const app = dirname(relative(o.target, o.pageDirs[0]));
-		return app === "." ? null : { kind: "vite", appDir: app };
-	}
+	const app = o.pageDirs && dirname(relative(o.target, o.pageDirs[0]));
+	if (app && app !== "." && existsSync(join(o.target, "node_modules", "vite")))
+		return { kind: "vite", appDir: app };
 	return existsSync(join(o.target, "index.html")) ? { kind: "static" } : null;
 }
 
@@ -1067,7 +1066,9 @@ const STAGE_FNS = {
 	async fix(ctx) {
 		const { o, runDir, run } = ctx;
 		if (!run.test) return committed(ctx, "fix", "not_applicable");
-		const proof = JSON.parse(await readFile(join(runDir, "proof.json"), "utf8"));
+		const proof = JSON.parse(
+			await readFile(join(runDir, "proof.json"), "utf8"),
+		);
 		const replayed = await readFile(join(runDir, "replay.json"), "utf8")
 			.then((text) => JSON.parse(text).reproduced_steps)
 			.catch(() => undefined);
