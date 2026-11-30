@@ -37,3 +37,13 @@ run 33: exit 1 pipeline 172s issue 9852: attempted_miss ledger_total 2793450 cos
 run 34: exit 0 pipeline 105s issue 9852: proof_verified, patch_verified ledger_total 2800238 cost_micro_usd 6788 (retake failure_gone)
 run 35: exit 1 pipeline 75.6s issue 9852: attempted_miss ledger_total 2809222 cost_micro_usd 8984 (not_reproduced)
 run 36: exit 2 wall 1.4s issue 9852: refused budget_refused ledger_total 2809222 cost_micro_usd 0 (the issue's $0.50 case cap reached; no model call)
+#
+# Merged code, 2026-11-30. Runs 37-40 on main c4b1320 (PR #5; the i7 worktree at f744f18, the same tree), runs 41-42 on main 49de02d (PR #6).
+# The issue's case cap was raised for these runs (--case-budget 1000000, then 1500000); the $9.00 stop is unchanged.
+# Source: each run's run.json verdict, fix status, elapsed_ms and cost_micro_usd; ledger total from `foley spend`. Exit codes were not recorded.
+run 37: pipeline 287s issue 9852: proof_verified, patch_rejected ledger_total 2830664 cost_micro_usd 21442 (retake_inconclusive: the retake read "line", but page requests blocked by the origin lock were counted as failed steps; fixed in PR #6)
+run 38: pipeline 212s issue 9852: proof_verified, patch_rejected ledger_total 2853134 cost_micro_usd 22470 (retake_inconclusive, same cause)
+run 39: pipeline 198s issue 9852: attempted_miss ledger_total 2881218 cost_micro_usd 28084 (not_reproduced)
+run 40: pipeline 210s issue 9852: attempted_miss ledger_total 2905793 cost_micro_usd 24575 (not_reproduced)
+run 41: pipeline 196s issue 9852: attempted_miss ledger_total 2931140 cost_micro_usd 25347 (fixed_build_conflict)
+run 42: pipeline 250s issue 9852: proof_verified, patch_verified ledger_total 2949593 cost_micro_usd 18453 (retake failure_gone; on the final code; saved as out/demo/9852-main-verified)

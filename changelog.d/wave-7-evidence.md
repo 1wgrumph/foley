@@ -1,0 +1,1 @@
+- Evidence for the 9852 runs on the merged code (runs 37 to 42): the retake regression that PR #6 fixed, and a verified patch with retake `failure_gone` on `main` `49de02d`; total spend restated as $2.949593. ([PR](https://github.com/1wgrumph/foley/pulls?q=head%3Aw7-evidence))
