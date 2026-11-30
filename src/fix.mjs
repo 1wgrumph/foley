@@ -350,27 +350,40 @@ async function baseline(ctx, files) {
 	return result;
 }
 
-// Builds the page the retake replays: the target's own Vite build of the app
-// folder in the sandbox, or for a static target a copy with the patch applied.
+// Whether the bug page serves each patched file unchanged from the source, so
+// a copy of the page with the patch applied is the patched page.
+const servesSource = (ctx, files) =>
+	[...files.keys()].every((file) => {
+		const served = join(ctx.pageBuild.pageDir, file);
+		return (
+			existsSync(served) &&
+			readFileSync(served).equals(readFileSync(join(ctx.targetDir, file)))
+		);
+	});
+
+// Builds the page the retake replays: a copy of the bug page with the patch
+// applied when the page serves the source files as they are, otherwise the
+// target's own Vite build of the app folder in the sandbox.
 async function patchedPage(ctx, files, dir) {
 	const page = join(dir, "page");
 	mkdirSync(page);
-	if (ctx.pageBuild.kind === "static") {
-		cpSync(ctx.targetDir, page, {
+	const { pageDir, appDir } = ctx.pageBuild;
+	if (servesSource(ctx, files)) {
+		cpSync(pageDir, page, {
 			recursive: true,
-			filter: (src) =>
-				!relative(ctx.targetDir, src).split("/").includes(".git"),
+			filter: (src) => !relative(pageDir, src).split("/").includes(".git"),
 		});
 		layer(page, files);
 		return { page };
 	}
+	if (!appDir) return {};
 	const patch = join(dir, "patch");
 	layer(patch, files);
 	const build = await runIsolated(ctx.targetDir, patch, {
 		runner: "vite-build",
 		timeoutMs: BUILD_TIMEOUT_MS,
 		memoryMiB: BUILD_MEMORY_MIB,
-		files: [ctx.pageBuild.appDir, realpathSync(page)],
+		files: [appDir, realpathSync(page)],
 	});
 	if (build.exitCode !== 0 || !existsSync(join(page, "index.html")))
 		return { output: build.output };
@@ -388,7 +401,9 @@ const sameValue = (a, b) =>
 async function retake(ctx, files, dir) {
 	const built = await patchedPage(ctx, files, dir);
 	if (!built.page)
-		return { status: "page_build_failed", output: tail(built.output) };
+		return built.output === undefined
+			? { status: "unavailable" }
+			: { status: "page_build_failed", output: tail(built.output) };
 	const retakeDir = join(ctx.runDir, RETAKE_DIR);
 	await mkdir(retakeDir, { recursive: true });
 	const server = await serveBuild(built.page);
@@ -563,7 +578,8 @@ export async function fix(
 		timeoutMs = 60_000,
 		memoryMiB = 256,
 		reportTitle,
-		// {kind: "vite", appDir} or {kind: "static"}; null when no page can be built.
+		// {pageDir, appDir?}: the bug page, and the app folder the target's own
+		// Vite builds it from; null when there is no page.
 		pageBuild = null,
 	},
 ) {

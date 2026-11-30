@@ -129,10 +129,13 @@ untrusted text and never touches the target checkout.
   module, then those beside one) that pass on the bug build must still pass;
   and the retake must show the expected value and not the failure. A page
   that shows neither is `retake_inconclusive`, not a pass.
-- **The patched page.** For a pair, the target's own Vite builds the app in
-  `tools/isolate.sh` (`vite-build`): the same namespaces, empty environment
-  and no network, with one empty host folder bound writable for the output.
-  For a static target the page is a copy with the patch applied. The page is
+- **The patched page.** When the bug page serves each patched file unchanged
+  from the source (a static page, such as the fixture app), the patched page
+  is a copy of the bug page with the patch applied. Otherwise the target's own
+  Vite builds the app in `tools/isolate.sh` (`vite-build`), as for the
+  Excalidraw pairs: the same namespaces, empty environment and no network,
+  with one empty host folder bound writable for the output. With neither, the
+  retake is `unavailable` and the patch rests on the tests. The page is
   then served on loopback and driven by the scripted browser under the
   origin lock below, so the patched code runs only in Chromium's sandbox.
 - **Checked again at the end.** `checkCoreProof` returns `patch_unsupported`

@@ -867,13 +867,20 @@ async function checkedOnFixed(ctx, replay) {
 	return checked;
 }
 
-// The page a retake replays: a pair's app folder (its page is <app>/build),
-// built with the target's own Vite, or a target that is itself a static page.
+// The bug page a retake starts from: a pair's built page, whose app folder
+// (the page is <app>/build) the target's own Vite can rebuild, or a target
+// that is itself a static page.
 function pageBuildOf(o) {
-	const app = o.pageDirs && dirname(relative(o.target, o.pageDirs[0]));
-	if (app && app !== "." && existsSync(join(o.target, "node_modules", "vite")))
-		return { kind: "vite", appDir: app };
-	return existsSync(join(o.target, "index.html")) ? { kind: "static" } : null;
+	if (!o.pageDirs)
+		return existsSync(join(o.target, "index.html"))
+			? { pageDir: o.target }
+			: null;
+	const app = dirname(relative(o.target, o.pageDirs[0]));
+	const vite = existsSync(join(o.target, "node_modules", "vite"));
+	return {
+		pageDir: o.pageDirs[0],
+		...(app !== "." && vite && { appDir: app }),
+	};
 }
 
 // What run.json keeps of fix.json: the outcome and the paths of its files.

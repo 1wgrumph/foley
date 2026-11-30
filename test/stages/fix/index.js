@@ -55,7 +55,7 @@ async function fixScenario(replies, check, extra = {}) {
 					caseBudget: 100000,
 					timeoutMs: 15000,
 					memoryMiB: 64,
-					pageBuild: { kind: "static" },
+					pageBuild: { pageDir: target },
 					...extra,
 				},
 			);
