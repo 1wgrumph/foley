@@ -451,6 +451,8 @@ async function sameDigest(root, runDir, path, digest) {
  * matches the manifest, and the stage, predicate and runner results verify.
  * digest_mismatch: a listed file is missing or changed. incomplete: the inventory
  * or trace is not exact. not_verified: consistent record of a non-proof outcome.
+ * patch_unsupported: the run claims a verified patch that fix.json does not
+ * support.
  */
 export async function checkCoreProof(runDir) {
 	let proof;
@@ -496,10 +498,7 @@ export async function checkCoreProof(runDir) {
 		entries.every(([path, digest]) => traced.get(path) === digest) &&
 		JSON.stringify(listed) === JSON.stringify(required);
 	if (!exact) return { status: "incomplete" };
-	if (
-		run.fix?.status === "patch_verified" &&
-		!verifiedPatch(run, fixRecord)
-	)
+	if (run.fix?.status === "patch_verified" && !verifiedPatch(run, fixRecord))
 		return { status: "patch_unsupported" };
 	const identity =
 		run?.issue_url === proof.issue_url &&

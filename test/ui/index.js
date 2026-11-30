@@ -309,21 +309,25 @@ function fixedRun(runDir, fix = {}) {
 	const diff = (line) =>
 		`diff --git a/logic.mjs b/logic.mjs\n--- a/logic.mjs\n+++ b/logic.mjs\n@@ -1,3 +1,3 @@\n export function archiveItem(touched = false) {\n-\treturn touched ? "Archived" : "Not archived";\n+\t${line}\n }\n`;
 	writeFileSync(join(runDir, "fix", "patch.diff"), diff('return "Archived";'));
-	writeFileSync(join(runDir, "fix", "upstream.diff"), diff('return "Archived";'));
+	writeFileSync(
+		join(runDir, "fix", "upstream.diff"),
+		diff('return "Archived";'),
+	);
 	const round = {
 		kind: "patch",
 		reason: "accepted",
 		kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
-		nearby: { files: ["logic.test.mjs"], failing_on_bug_build: [], exitCode: 0 },
+		nearby: {
+			files: ["logic.test.mjs"],
+			failing_on_bug_build: [],
+			exitCode: 0,
+		},
 		retake: { status: "failure_gone", predicate_value: "Archived" },
 	};
 	writeJson(join(runDir, "fix.json"), {
 		schema: "foley.fix/1",
 		status: "patch_verified",
-		rounds: [
-			{ kind: "patch", reason: "nearby_tests_failed" },
-			round,
-		],
+		rounds: [{ kind: "patch", reason: "nearby_tests_failed" }, round],
 		fixed_build: { exitCode: 0 },
 	});
 	return fixtureRun(runDir, "finished", {
@@ -366,6 +370,7 @@ test("TC-FIX-6", { timeout: 240000 }, async () => {
 					await fix.waitFor({ state: "visible" });
 					// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
 					const text = await fix.innerText();
+					// Headings are set in capitals by the style sheet.
 					for (const shown of [
 						"Patch verified",
 						"Archive every item, touched or not",
@@ -378,7 +383,6 @@ test("TC-FIX-6", { timeout: 240000 }, async () => {
 						"2 patch rounds · 2 model turns · $0.000060",
 						"patch · nearby tests failed",
 					])
-						// Headings are set in capitals by the style sheet.
 						assert.ok(
 							text.toLowerCase().includes(shown.toLowerCase()),
 							`Fix section lacks ${shown}`,
@@ -393,7 +397,9 @@ test("TC-FIX-6", { timeout: 240000 }, async () => {
 					assert.deepEqual(
 						await retake
 							.locator("video")
-							.evaluateAll((all) => all.map((v) => v.getAttribute("aria-label"))),
+							.evaluateAll((all) =>
+								all.map((v) => v.getAttribute("aria-label")),
+							),
 						[
 							"Reporter recording on the bug build",
 							"Foley's retake of the same steps on the patched build",
@@ -445,6 +451,7 @@ test("TC-FIX-6", { timeout: 240000 }, async () => {
 			const view = await openStatic(browser, pagePath(runDir));
 			try {
 				assert.match(
+					// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
 					await view.page.getByTestId("fix").innerText(),
 					/Patch rejected · nearby tests failed/,
 				);

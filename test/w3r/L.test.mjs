@@ -292,7 +292,9 @@ test("TC-R10-3/eval-execution", { timeout: 240000 }, async () => {
 	);
 });
 
-test("W5-CENSUS-PROFILE/refused-call-seeds-state", { timeout: 240000 }, async () => {
+test("W5-CENSUS-PROFILE/refused-call-seeds-state", {
+	timeout: 240000,
+}, async () => {
 	await temporary((root) =>
 		withApps(root, ({ bug }) =>
 			withEmber(

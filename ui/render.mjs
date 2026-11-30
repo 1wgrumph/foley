@@ -188,7 +188,9 @@ async function fixView(root, run) {
 		...run.fix,
 		turns: (record?.rounds ?? []).map(round),
 		fixed_build: record?.fixed_build ?? null,
-		patch_text: run.fix.patch ? shownDiff(await optional(root, run.fix.patch)) : null,
+		patch_text: run.fix.patch
+			? shownDiff(await optional(root, run.fix.patch))
+			: null,
 		upstream_text: run.fix.upstream
 			? shownDiff(await optional(root, run.fix.upstream))
 			: null,

@@ -184,7 +184,10 @@ export function checkPatch(output, root, tracked = trackedFiles(root)) {
 			files.get(e.file) ?? readFileSync(join(root, e.file), "utf8");
 		if (before.split(e.search).length !== 2)
 			return { rule: "search_not_unique", edit };
-		files.set(e.file, before.replace(e.search, () => e.replace));
+		files.set(
+			e.file,
+			before.replace(e.search, () => e.replace),
+		);
 	}
 	const kept = edits.map(({ file, search, replace }) => ({
 		file,
@@ -545,7 +548,6 @@ const feedback = (round) =>
  * a fixed build) and the retake under fix/retake/. Status patch_verified,
  * patch_rejected (with a reason) or refused_isolation.
  */
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: one linear turn loop; most lines are the request and its records
 export async function fix(
 	{ steps, predicate, anchors, test, bugOutput },
 	{
@@ -634,7 +636,9 @@ export async function fix(
 					kind: output.grep === undefined ? "read" : "grep",
 					...(result.error && { error: result.error }),
 				});
-				messages.push(...reask(output, JSON.stringify({ tool_result: result })));
+				messages.push(
+					...reask(output, JSON.stringify({ tool_result: result })),
+				);
 				continue;
 			}
 			patches++;

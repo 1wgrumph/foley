@@ -127,7 +127,9 @@ await withApps(root, ({ bug }) =>
 			.done;
 		process.stdout.write(spend.stdout + spend.stderr);
 		const runDir = join(root, "out", "runs", "1");
-		const outcome = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).fix;
+		const outcome = JSON.parse(
+			readFileSync(join(runDir, "run.json"), "utf8"),
+		).fix;
 		console.log(
 			`fix: ${outcome?.status} after ${outcome?.rounds} turns; retake ${outcome?.retake?.status} at out/demo-offline/out/runs/1/${outcome?.retake?.video}`,
 		);

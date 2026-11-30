@@ -59,7 +59,10 @@ async function fixScenario(replies, check, extra = {}) {
 					...extra,
 				},
 			);
-			assert.deepEqual(readJson(join(runDir, "fix.json")).status, result.status);
+			assert.deepEqual(
+				readJson(join(runDir, "fix.json")).status,
+				result.status,
+			);
 			// The target checkout is never written.
 			assert.equal(
 				readFileSync(join(target, "logic.mjs"), "utf8"),
@@ -154,7 +157,10 @@ test("TC-FIX-3/check-patch", { timeout: 60000 }, async () => {
 			search,
 			replace: 'return "Archived";',
 		});
-		assert.equal(rule([edit("__snapshots__/logic.mjs.snap")]), "not_source_file");
+		assert.equal(
+			rule([edit("__snapshots__/logic.mjs.snap")]),
+			"not_source_file",
+		);
 		assert.equal(rule([edit("package.json")]), "not_source_file");
 		assert.equal(rule([edit("logic.test.mjs")]), "not_source_file");
 		assert.equal(rule([edit("/etc/passwd")]), "path_outside_target");
@@ -167,7 +173,10 @@ test("TC-FIX-3/check-patch", { timeout: 60000 }, async () => {
 			rule([{ ...edit("logic.mjs"), replace: `token: ${"a".repeat(30)}` }]),
 			"credential_shape",
 		);
-		const ok = checkPatch({ summary: "Edit", edits: [edit("logic.mjs")] }, target);
+		const ok = checkPatch(
+			{ summary: "Edit", edits: [edit("logic.mjs")] },
+			target,
+		);
 		assert.equal(ok.rule, undefined);
 		assert.match(ok.files.get("logic.mjs"), /return "Archived";/);
 	});

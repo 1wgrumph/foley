@@ -462,7 +462,9 @@ function evidence(data) {
 
 // A diff as text lines, each marked as added, removed or a hunk header.
 function diffLines(id, text) {
-	const lines = String(text ?? "").replace(/\n$/, "").split("\n");
+	const lines = String(text ?? "")
+		.replace(/\n$/, "")
+		.split("\n");
 	const kind = (line) =>
 		line.startsWith("@@")
 			? "hunk"
@@ -603,7 +605,9 @@ function retakePanel({ run, fix }) {
 	);
 	const value = list(fix.turns).findLast((t) => t.retake)?.retake?.value;
 	byId("retake-tag").textContent =
-		retake.status === "failure_gone" ? "Patched build · failure gone" : human(retake.status);
+		retake.status === "failure_gone"
+			? "Patched build · failure gone"
+			: human(retake.status);
 	byId("retake-note").textContent =
 		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value ?? "unavailable")}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
 }
