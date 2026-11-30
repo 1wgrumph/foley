@@ -3,6 +3,7 @@ import "./locate/index.js";
 import "./repro/index.js";
 import "./predicate/index.js";
 import "./prove/index.js";
+import "./fix/index.js";
 import "./report/index.js";
 import "./backlog/index.js";
 import "./score/index.js";

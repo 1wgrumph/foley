@@ -28,3 +28,9 @@ TC-R07-2/seeds-state
 TC-R15-4/proof-controls
 TC-R10-1/unlabelled
 TC-R04-2/credential-field
+TC-FIX-1
+TC-FIX-2
+TC-FIX-3
+TC-FIX-3/check-patch
+TC-FIX-4
+TC-FIX-5

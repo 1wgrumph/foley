@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Offline demonstration, not a test: one full `foley run` on the seeded-bug
 // fixture app against the local fake model server, then `foley spend`, then the
-// static replay page opened with every non-file request counted. Writes only
+// static replay page opened with every non-file request counted. The fix stage
+// gets a wrong patch first, which the fixture's own test rejects, then the
+// right one, which Foley verifies and retakes on the patched page. Writes only
 // under out/demo-offline/. No real model endpoint is contacted.
 // Usage: FOLEY_OFFLINE=1 node tools/demo-offline.mjs
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
 	archive,
@@ -13,8 +15,10 @@ import {
 	pinFixture,
 	proofCode,
 	repo,
+	rightFix,
 	runCommand,
 	startChild,
+	swappedFix,
 	withApps,
 	withEmber,
 	writeJson,
@@ -32,6 +36,8 @@ const replies = [
 		filename: "regression.test.mjs",
 		assertion: "archive-status",
 	}),
+	modelReply(swappedFix),
+	modelReply(rightFix),
 ];
 
 // Two frames of the bug build: before and after Archive.
@@ -120,7 +126,13 @@ await withApps(root, ({ bug }) =>
 		const spend = await startChild([...guard, cli, "spend"], { cwd: root, env })
 			.done;
 		process.stdout.write(spend.stdout + spend.stderr);
-		const page = join(root, "out", "runs", "1", "replay.html");
+		const runDir = join(root, "out", "runs", "1");
+		const outcome = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8")).fix;
+		console.log(
+			`fix: ${outcome?.status} after ${outcome?.rounds} turns; retake ${outcome?.retake?.status} at out/demo-offline/out/runs/1/${outcome?.retake?.video}`,
+		);
+		console.log(readFileSync(join(runDir, "fix", "patch.diff"), "utf8"));
+		const page = join(runDir, "replay.html");
 		await withBrowser(async (browser) => {
 			const view = await openStatic(browser, page);
 			const outside = view.requests.filter(

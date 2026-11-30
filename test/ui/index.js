@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -10,7 +11,13 @@ import {
 import { request } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
-import { product, repo, temporary, writeJson } from "../stages/support.mjs";
+import {
+	clip,
+	product,
+	repo,
+	temporary,
+	writeJson,
+} from "../stages/support.mjs";
 import {
 	checkKeyboard,
 	checkLocalPage,
@@ -292,5 +299,161 @@ test("TC-R14-5", { timeout: 120000 }, async () => {
 			() => startLive(runDir, { host: "0.0.0.0" }),
 			/loopback|host/i,
 		);
+	});
+});
+
+// A run folder whose fix stage kept a patch: its record, diffs and retake.
+function fixedRun(runDir, fix = {}) {
+	mkdirSync(join(runDir, "fix", "retake"), { recursive: true });
+	copyFileSync(clip, join(runDir, "fix", "retake", "retake.mp4"));
+	const diff = (line) =>
+		`diff --git a/logic.mjs b/logic.mjs\n--- a/logic.mjs\n+++ b/logic.mjs\n@@ -1,3 +1,3 @@\n export function archiveItem(touched = false) {\n-\treturn touched ? "Archived" : "Not archived";\n+\t${line}\n }\n`;
+	writeFileSync(join(runDir, "fix", "patch.diff"), diff('return "Archived";'));
+	writeFileSync(join(runDir, "fix", "upstream.diff"), diff('return "Archived";'));
+	const round = {
+		kind: "patch",
+		reason: "accepted",
+		kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
+		nearby: { files: ["logic.test.mjs"], failing_on_bug_build: [], exitCode: 0 },
+		retake: { status: "failure_gone", predicate_value: "Archived" },
+	};
+	writeJson(join(runDir, "fix.json"), {
+		schema: "foley.fix/1",
+		status: "patch_verified",
+		rounds: [
+			{ kind: "patch", reason: "nearby_tests_failed" },
+			round,
+		],
+		fixed_build: { exitCode: 0 },
+	});
+	return fixtureRun(runDir, "finished", {
+		model_calls: [
+			{ stage: "fix", status: "ok", callIds: ["c1"], cost_micro_usd: 30 },
+			{ stage: "fix", status: "ok", callIds: ["c2"], cost_micro_usd: 30 },
+		],
+		fix: {
+			status: "patch_verified",
+			summary: "Archive every item, touched or not",
+			rounds: 2,
+			patch: "fix/patch.diff",
+			files: ["logic.mjs"],
+			upstream: "fix/upstream.diff",
+			retake: {
+				status: "failure_gone",
+				video: "fix/retake/retake.mp4",
+				replay: "fix/retake/replay.json",
+				screenshots: [],
+			},
+			...fix,
+		},
+	});
+}
+
+test("TC-FIX-6", { timeout: 240000 }, async () => {
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	const { default: AxeBuilder } = await import("@axe-core/playwright");
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			for (const viewport of [
+				{ width: 1280, height: 800 },
+				{ width: 390, height: 844 },
+			]) {
+				const view = await openStatic(browser, pagePath(runDir), viewport);
+				try {
+					const fix = view.page.getByTestId("fix");
+					await fix.waitFor({ state: "visible" });
+					// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+					const text = await fix.innerText();
+					for (const shown of [
+						"Patch verified",
+						"Archive every item, touched or not",
+						"Patched build · PASS · test run 2×",
+						"Nearby tests · PASS · 1 file",
+						"Fixed build · PASS",
+						"Retake · failure gone",
+						'+\treturn "Archived";',
+						"Fixed build’s change",
+						"2 patch rounds · 2 model turns · $0.000060",
+						"patch · nearby tests failed",
+					])
+						// Headings are set in capitals by the style sheet.
+						assert.ok(
+							text.toLowerCase().includes(shown.toLowerCase()),
+							`Fix section lacks ${shown}`,
+						);
+					const retake = view.page.getByTestId("retake");
+					await retake.waitFor({ state: "visible" });
+					await view.page.waitForFunction(() =>
+						[...document.querySelectorAll(".retake video")].every(
+							(v) => v.readyState >= 1 && /^data:/.test(v.currentSrc),
+						),
+					);
+					assert.deepEqual(
+						await retake
+							.locator("video")
+							.evaluateAll((all) => all.map((v) => v.getAttribute("aria-label"))),
+						[
+							"Reporter recording on the bug build",
+							"Foley's retake of the same steps on the patched build",
+						],
+					);
+					await view.page.getByRole("button", { name: "Play both" }).click();
+					await view.page.waitForFunction(() =>
+						[...document.querySelectorAll(".retake video")].every(
+							(v) => !v.paused,
+						),
+					);
+					assert.equal(
+						await view.page.evaluate(
+							() => document.documentElement.scrollWidth <= innerWidth,
+						),
+						true,
+					);
+					const axe = await new AxeBuilder({ page: view.page }).analyze();
+					assert.deepEqual(
+						axe.violations
+							.filter(
+								(v) =>
+									["serious", "critical"].includes(v.impact) ||
+									v.id === "color-contrast",
+							)
+							.map((v) => v.id),
+						[],
+					);
+					checkLocalPage(view);
+				} finally {
+					await view.context.close();
+				}
+			}
+		});
+	});
+	// A rejected patch shows its reason and no retake.
+	await temporary(async (runDir) => {
+		fixedRun(runDir, {
+			status: "patch_rejected",
+			reason: "nearby_tests_failed",
+			summary: undefined,
+			patch: undefined,
+			files: undefined,
+			upstream: undefined,
+			retake: undefined,
+		});
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				assert.match(
+					await view.page.getByTestId("fix").innerText(),
+					/Patch rejected · nearby tests failed/,
+				);
+				assert.equal(await view.page.getByTestId("retake").isVisible(), false);
+				assert.equal(await view.page.getByTestId("patch").isVisible(), false);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
 	});
 });
