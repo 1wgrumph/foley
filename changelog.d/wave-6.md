@@ -1,0 +1,4 @@
+### Fixed (wave-6)
+
+- Retake accepts origin-lock blocks: a retake counts a scripted step as failed only for `action_error`, `dropped_action`, or a `blocked` event that blocked a step action (it carries `action`). Page requests the origin lock refused (for example a CDN font) are recorded without an action and no longer reject every real Excalidraw patch as `retake_inconclusive`. The rule is shared between live acceptance and `checkCoreProof` (`src/run-schema.mjs`). Regression test `TC-FIX-8/origin-blocked` replays a patched page that loads a cross-origin asset while every step succeeds and the expected value shows.
+- Sandbox launcher finds `pivot_root` on Ubuntu: `src/prove.mjs` now starts `tools/isolate.sh` with `PATH=/usr/bin:/bin:/usr/sbin:/sbin` so hosts that keep `pivot_root` in `/usr/sbin` (Ubuntu 24.04) run sandboxed tests. The sandboxed test itself still runs under `env -i PATH=/usr/bin` inside `isolate.sh`.
