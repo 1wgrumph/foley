@@ -479,7 +479,9 @@ test("TC-FIX-7/retake-poster", { timeout: 240000 }, async () => {
 			},
 		});
 		const shot = join(runDir, "fix", "retake", "screenshots", "001.png");
-		mkdirSync(join(runDir, "fix", "retake", "screenshots"), { recursive: true });
+		mkdirSync(join(runDir, "fix", "retake", "screenshots"), {
+			recursive: true,
+		});
 		writeFileSync(
 			shot,
 			readFileSync(join(runDir, "screenshots", "step-1.png")),
@@ -516,9 +518,7 @@ test("TC-FIX-7/retake-poster", { timeout: 240000 }, async () => {
 			upstream: undefined,
 			retake: undefined,
 		});
-		const run = JSON.parse(
-			readFileSync(join(runDir, "run.json"), "utf8"),
-		);
+		const run = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
 		delete run.model_calls;
 		delete run.fix.reason;
 		writeJson(join(runDir, "run.json"), run);

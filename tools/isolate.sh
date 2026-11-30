@@ -72,8 +72,10 @@ for file in "$@"; do
 	esac
 done
 # A leading dash would be parsed as an option by the target runner: prefix
-# each test path with ./ so it cannot be read as a flag.
+# each test path with ./ so it cannot be read as a flag. Validated paths hold
+# no whitespace, so word splitting here is safe.
 if [ "$runner" != vite-build ]; then
+	# shellcheck disable=SC2046
 	set -- $(printf './%s ' "$@")
 fi
 # shellcheck disable=SC2016 # the inner script expands its own positional arguments

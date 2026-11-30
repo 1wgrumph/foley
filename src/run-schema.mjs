@@ -462,10 +462,7 @@ async function supportedPatch(run, fix, proof, runDir) {
 				replay?.observed === false &&
 				!last?.observed_before &&
 				samePredicate(last?.predicate_value, run.predicate?.expected) &&
-				samePredicate(
-					round.retake.predicate_value,
-					last?.predicate_value,
-				);
+				samePredicate(round.retake.predicate_value, last?.predicate_value);
 		} catch {
 			replayOk = false;
 		}

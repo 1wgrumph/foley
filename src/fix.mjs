@@ -81,7 +81,7 @@ const isolateRefused = (file) =>
 	file.includes("//") ||
 	file.endsWith("/") ||
 	file.startsWith("-") ||
-	/[^\w./@+\-]/.test(file);
+	/[^\w./@+-]/.test(file);
 // A regular file whose real path stays directly under its real root.
 const confined = (root, file) => {
 	try {
@@ -154,7 +154,8 @@ function checkFile(root, tracked, file) {
 	const full = join(realpathSync(root), file);
 	try {
 		const stat = lstatSync(full);
-		if (stat.isSymbolicLink() || !stat.isFile()) return { rule: "path_outside_target" };
+		if (stat.isSymbolicLink() || !stat.isFile())
+			return { rule: "path_outside_target" };
 	} catch {
 		return { rule: "file_missing" };
 	}
@@ -239,8 +240,7 @@ const readable = (root, file) => {
 
 // The first source lines of the target that contain a fixed string.
 function grep(pattern, root, tracked) {
-	if (hasCredentialShape(pattern))
-		return { error: RULES.credential_shape };
+	if (hasCredentialShape(pattern)) return { error: RULES.credential_shape };
 	if (!text(pattern, 200) || /[\r\n]/.test(pattern))
 		return { error: "grep takes one line of at most 200 characters" };
 	const hits = [];
@@ -280,7 +280,8 @@ function layer(dir, files) {
 		const dest = join(dir, file);
 		mkdirSync(dirname(dest), { recursive: true });
 		try {
-			if (!lstatSync(dest).isFile()) rmSync(dest, { recursive: true, force: true });
+			if (!lstatSync(dest).isFile())
+				rmSync(dest, { recursive: true, force: true });
 		} catch {}
 		writeFileSync(dest, body);
 	}
