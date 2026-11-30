@@ -41,6 +41,11 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q ffmpeg
+          # tools/isolate.sh runs pivot_root with PATH=/usr/bin, where the i7
+          # (merged /usr/sbin) has it; Ubuntu 24.04 keeps it in /usr/sbin.
+          [ -e /usr/bin/pivot_root ] || sudo ln -s /usr/sbin/pivot_root /usr/bin/pivot_root
+      - name: Build the BRAN locate adapter (target/debug, used by locate and w3r)
+        run: cargo build --quiet --manifest-path foley-crates/bran-media-evidence/Cargo.toml
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Excalidraw target cache (w3r)
