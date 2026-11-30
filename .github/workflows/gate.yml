@@ -6,7 +6,7 @@ name: gate
 on:
   pull_request:
   push:
-    branches: [main, wave-4, ci-gate]
+    branches: [main, wave-4]
   workflow_dispatch:
 
 permissions:
