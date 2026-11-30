@@ -405,11 +405,18 @@ test("TC-FIX-7/symlink-grep", { timeout: 240000 }, async () => {
 test("TC-FIX-7/no-retake", { timeout: 240000 }, async () => {
 	// With no page, a passing patch is not patch_verified: it is rejected for
 	// want of a retake.
-	await fixScenario([modelReply(rightFix)], (result) => {
-		assert.equal(result.status, "patch_rejected");
-		assert.equal(result.reason, "retake_unavailable");
-		assert.equal(result.rounds.at(-1).retake.status, "unavailable");
-	}, { pageBuild: null });
+	await fixScenario(
+		[modelReply(rightFix), modelReply(rightFix), modelReply(rightFix)],
+		(result) => {
+			assert.equal(result.status, "patch_rejected");
+			assert.equal(result.reason, "retake_unavailable");
+			assert.equal(result.rounds.length, 3);
+			assert.ok(
+				result.rounds.every((r) => r.retake.status === "unavailable"),
+			);
+		},
+		{ pageBuild: null },
+	);
 });
 
 test("TC-FIX-7/step-failed", { timeout: 240000 }, async () => {
