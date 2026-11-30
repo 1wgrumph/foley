@@ -655,8 +655,13 @@ test("TC-FIX-7/patch-unsupported", settings, async () => {
 			const changes = {
 				// The fix stage is dropped from the manifest and its artifacts are
 				// dropped from the inventory: still a verified-patch claim.
-				omitStage: ({ manifest, drop }) => {
+				omitStage: ({ manifest, drop, update }) => {
 					delete manifest.stages.fix;
+					update("run.json", (record) => {
+						const stages = { ...record.stages };
+						delete stages.fix;
+						return { ...record, stages };
+					});
 					for (const path of [
 						"fix.json",
 						"fix/patch.diff",
@@ -667,8 +672,12 @@ test("TC-FIX-7/patch-unsupported", settings, async () => {
 						drop(path);
 					for (const path of run.fix.retake.screenshots ?? []) drop(path);
 				},
-				stageRejected: ({ manifest }) => {
+				stageRejected: ({ manifest, update }) => {
 					manifest.stages.fix = "patch_rejected";
+					update("run.json", (record) => ({
+						...record,
+						stages: { ...record.stages, fix: "patch_rejected" },
+					}));
 				},
 				unchangedDigest: ({ update }) =>
 					update("fix.json", (record) => ({
