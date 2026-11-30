@@ -192,6 +192,55 @@ function validReplay(r) {
 	);
 }
 
+// The fix stage's record on the run document (src/fix.mjs): outcome, patch and
+// retake files. A verified patch names its diff.
+const FIX_STATUSES = new Set([
+	"patch_verified",
+	"patch_rejected",
+	"refused_isolation",
+]);
+const RETAKE_STATUSES = new Set([
+	"failure_gone",
+	"shows_failure",
+	"inconclusive",
+	"page_build_failed",
+	"unavailable",
+]);
+const paths = (v) => Array.isArray(v) && v.length <= 200 && v.every(insideRun);
+const validRetake = (r) =>
+	isObject(r) &&
+	RETAKE_STATUSES.has(r.status) &&
+	insideRun(r.video) &&
+	insideRun(r.replay) &&
+	paths(r.screenshots);
+function validFix(f) {
+	return (
+		isObject(f) &&
+		FIX_STATUSES.has(f.status) &&
+		optional(f.reason, isText) &&
+		optional(f.summary, (v) => isBounded(v) && !hasCredentialShape(v)) &&
+		isCount(f.rounds) &&
+		optional(f.patch, insideRun) &&
+		optional(f.upstream, insideRun) &&
+		optional(f.files, paths) &&
+		optional(f.retake, validRetake) &&
+		(f.status !== "patch_verified" || insideRun(f.patch))
+	);
+}
+
+/** The fix stage's files in a run folder, from its record on the run document. */
+export const fixArtifacts = (fix) =>
+	isObject(fix)
+		? [
+				"fix.json",
+				fix.patch,
+				fix.upstream,
+				fix.retake?.video,
+				fix.retake?.replay,
+				...(fix.retake?.screenshots ?? []),
+			].filter(Boolean)
+		: [];
+
 export function validateRun(run) {
 	if (!isObject(run) || run.schema !== "foley.run/1") return false;
 	const anchor = (a) =>
@@ -218,7 +267,8 @@ export function validateRun(run) {
 		nullable(run.test, test) &&
 		nullable(run.verdict, (v) => STATUSES.has(v)) &&
 		isCount(run.cost_micro_usd) &&
-		nullable(run.error, (v) => typeof v === "string")
+		nullable(run.error, (v) => typeof v === "string") &&
+		optional(run.fix, validFix)
 	);
 }
 
@@ -307,6 +357,7 @@ export function requiredArtifacts(run, stages, replay) {
 					: []),
 				has("prove") && "proof.json",
 				run?.test?.path,
+				...fixArtifacts(has("fix") ? run?.fix : null),
 				"comment.md",
 				"run.json",
 				"replay.html",
@@ -355,6 +406,29 @@ function verifiedSemantics(manifest, run, replay, proof, test) {
 		Number.isSafeInteger(bug) &&
 		bug !== 0 &&
 		fixed === 0
+	);
+}
+
+// A verified patch: the run kept a test, and the accepted round's own records
+// show the kept test passing twice on the bug build with the patch, the nearby
+// tests passing, and a retake where the failure is gone (or no page to build).
+function verifiedPatch(run, fix) {
+	const round = fix?.rounds?.at(-1);
+	const retake = round?.retake?.status;
+	return (
+		isObject(run.test) &&
+		fix?.status === "patch_verified" &&
+		fix.patch === run.fix.patch &&
+		round?.kind === "patch" &&
+		round.reason === "accepted" &&
+		Array.isArray(round.kept_test) &&
+		round.kept_test.length === 2 &&
+		round.kept_test.every((r) => r?.exitCode === 0) &&
+		Array.isArray(round.nearby?.files) &&
+		(round.nearby.files.length === 0 || round.nearby.exitCode === 0) &&
+		(retake === "failure_gone" ||
+			(retake === "unavailable" && run.fix.retake === undefined)) &&
+		retake === (run.fix.retake?.status ?? "unavailable")
 	);
 }
 
@@ -411,8 +485,8 @@ export async function checkCoreProof(runDir) {
 	}
 	const optionalJson = (name) =>
 		readJsonFile(join(runDir, name)).catch(() => null);
-	const [replay, report] = await Promise.all(
-		["replay.json", "proof.json"].map(optionalJson),
+	const [replay, report, fixRecord] = await Promise.all(
+		["replay.json", "proof.json", "fix.json"].map(optionalJson),
 	);
 	const listed = entries.map(([path]) => path).sort();
 	const required = requiredArtifacts(run, proof.stages, replay);
@@ -422,6 +496,11 @@ export async function checkCoreProof(runDir) {
 		entries.every(([path, digest]) => traced.get(path) === digest) &&
 		JSON.stringify(listed) === JSON.stringify(required);
 	if (!exact) return { status: "incomplete" };
+	if (
+		run.fix?.status === "patch_verified" &&
+		!verifiedPatch(run, fixRecord)
+	)
+		return { status: "patch_unsupported" };
 	const identity =
 		run?.issue_url === proof.issue_url &&
 		run?.target_revision === proof.target_revision &&

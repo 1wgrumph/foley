@@ -12,7 +12,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { STATUSES, verdictAfterProve } from "./run-schema.mjs";
 
-const STAGES = ["watch", "locate", "repro", "prove", "report"];
+const STAGES = ["watch", "locate", "repro", "prove", "fix", "report"];
 const MAX_RUNS_PER_STAGE = 2; // the first run plus one rerun after an interruption
 const INVALID = Symbol("invalid state");
 

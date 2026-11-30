@@ -18,7 +18,7 @@ import {
 
 const eligible = "eligible_not_attempted";
 const reply = modelReply({ answer: "ok" });
-const stageNames = ["watch", "locate", "repro", "prove", "report"];
+const stageNames = ["watch", "locate", "repro", "prove", "fix", "report"];
 
 function config(root, callEmber, extra = {}) {
 	return {

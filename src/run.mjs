@@ -21,23 +21,32 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+	dirname,
+	extname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+} from "node:path";
 import { renderReplay } from "../ui/render.mjs";
 import { runOne } from "./backlog.mjs";
 import { callEmber } from "./ember.mjs";
+import { fix } from "./fix.mjs";
 import { locate } from "./locate.mjs";
 import { prove, RUNNERS, serveBuild } from "./prove.mjs";
 import { report } from "./report.mjs";
 import { repro } from "./repro.mjs";
 import {
 	checkCoreProof,
+	fixArtifacts,
 	requiredArtifacts,
 	validateRun,
 	verdictAfterProve,
 } from "./run-schema.mjs";
 import { inspect, watch } from "./watch.mjs";
 
-export const STAGES = ["watch", "locate", "repro", "prove", "report"];
+export const STAGES = ["watch", "locate", "repro", "prove", "fix", "report"];
 const BOUNDS = new URL("../fixtures/ember/bounds.json", import.meta.url);
 const UI_PAGE = new URL("../ui/dist/replay.html", import.meta.url);
 const TOOLS = ["git", "ffmpeg", "ffprobe", "cargo", "unshare", "flock"];
@@ -565,7 +574,8 @@ async function attributedCall(ctx, stage, args) {
 		["reproduced", "not_reproduced"].includes(reply.output?.verdict) &&
 		reply.output.verdict;
 	for (const callId of callIds) {
-		if (stage !== "prove") ctx.run.call_rounds[callId] = ctx.run.round;
+		if (!["prove", "fix"].includes(stage))
+			ctx.run.call_rounds[callId] = ctx.run.round;
 		if (verdict) ctx.run.call_verdicts[callId] = verdict;
 	}
 	await ctx.publish();
@@ -641,6 +651,7 @@ function rebuildEvents(run, replay) {
 			...of("watch").map((c) => callEvent(c)),
 			...(replay ? reproEvents(replay, of("repro")) : []),
 			...of("prove").map((c) => callEvent(c)),
+			...of("fix").map((c) => callEvent(c)),
 		],
 	};
 }
@@ -856,6 +867,40 @@ async function checkedOnFixed(ctx, replay) {
 	return checked;
 }
 
+// The page a retake replays: a pair's app folder, built with the target's own
+// Vite (its page is <app>/build), or a target that is itself a static page.
+function pageBuildOf(o) {
+	if (o.pageDirs) {
+		const app = dirname(relative(o.target, o.pageDirs[0]));
+		return app === "." ? null : { kind: "vite", appDir: app };
+	}
+	return existsSync(join(o.target, "index.html")) ? { kind: "static" } : null;
+}
+
+// What run.json keeps of fix.json: the outcome and the paths of its files.
+function fixSummary(result) {
+	const retake = result.retake;
+	return {
+		status: result.status,
+		...(result.reason && { reason: result.reason }),
+		...(result.summary && { summary: result.summary }),
+		rounds: result.rounds.length,
+		...(result.patch && {
+			patch: result.patch,
+			files: result.files.map((f) => f.path),
+		}),
+		...(result.upstream && { upstream: result.upstream }),
+		...(retake?.video && {
+			retake: {
+				status: retake.status,
+				video: retake.video,
+				replay: retake.replay,
+				screenshots: retake.screenshots,
+			},
+		}),
+	};
+}
+
 // Takes one Watch document as the run's steps, predicate and notes together,
 // so notes never describe steps of another round.
 function adoptWatch(run, document, predicate = document.predicate) {
@@ -1017,6 +1062,43 @@ const STAGE_FNS = {
 			...(result.red_output ? [result.red_output] : []),
 		]);
 		return committed(ctx, "prove", result.status);
+	},
+	// A patch for a kept test, checked by Foley, and its retake (src/fix.mjs).
+	async fix(ctx) {
+		const { o, runDir, run } = ctx;
+		if (!run.test) return committed(ctx, "fix", "not_applicable");
+		const proof = JSON.parse(await readFile(join(runDir, "proof.json"), "utf8"));
+		const replayed = await readFile(join(runDir, "replay.json"), "utf8")
+			.then((text) => JSON.parse(text).reproduced_steps)
+			.catch(() => undefined);
+		const result = await fix(
+			{
+				steps: Array.isArray(replayed) ? replayed : run.steps,
+				predicate: run.predicate,
+				anchors: run.anchors,
+				test: await readFile(join(runDir, run.test.path), "utf8"),
+				bugOutput: proof.red_output
+					? await readFile(join(runDir, proof.red_output), "utf8")
+					: proof.attempts.at(-1)?.bug?.output,
+			},
+			{
+				runDir,
+				targetDir: o.target,
+				targetRevision: o.revision,
+				fixedTargetDir: o.fixedTarget,
+				fixedBuild: proof.rerun_without_ember?.fixed ?? null,
+				runner: o.runner,
+				...(o.memoryMiB && { memoryMiB: o.memoryMiB }),
+				callEmber: ctx.ember("fix"),
+				caseId: ctx.caseId,
+				caseBudget: o.caseBudget,
+				...(o.reportTitle && { reportTitle: o.reportTitle }),
+				pageBuild: pageBuildOf(o),
+			},
+		);
+		run.fix = fixSummary(result);
+		await ctx.artifacts("fix", fixArtifacts(run.fix));
+		return committed(ctx, "fix", result.status);
 	},
 	async report(ctx) {
 		await finish(ctx, verdictAfterProve(ctx.run.stages.prove));

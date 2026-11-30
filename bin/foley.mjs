@@ -181,7 +181,10 @@ async function run([issue, ...extra], v) {
 			o.appOrigin = page.origin;
 		}
 		const result = await runIssue(o);
-		console.log(`issue ${o.issue}: ${result.verdict} (out/runs/${o.issue}/)`);
+		const patch = result.fix ? `, ${result.fix.status}` : "";
+		console.log(
+			`issue ${o.issue}: ${result.verdict}${patch} (out/runs/${o.issue}/)`,
+		);
 		return result.verdict === "proof_verified" ? 0 : 1;
 	} finally {
 		await live?.close().catch(() => {});

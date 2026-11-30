@@ -2,7 +2,7 @@
 // context locked to the exact app origin. Model output is untrusted: only the
 // declared action set runs, by selector, and no model text is evaluated as
 // script. Page content is data. Success is decided only by checkPredicate.
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { checkPredicate, predicateValue } from "./predicate.mjs";
@@ -478,9 +478,12 @@ async function attempt(run, browser, contextId, scripted) {
 		serviceWorkers: "block",
 		viewport: VIEWPORT,
 		deviceScaleFactor: 1,
+		...(run.video && {
+			recordVideo: { dir: join(run.runDir, ".video"), size: VIEWPORT },
+		}),
 	});
+	const page = await context.newPage();
 	try {
-		const page = await context.newPage();
 		await lockToOrigin(run, context, page);
 		const consoleErrors = []; // listened before navigation (console_error)
 		page.on("console", (message) => {
@@ -517,6 +520,11 @@ async function attempt(run, browser, contextId, scripted) {
 		return observed || turns.stopped;
 	} finally {
 		await context.close();
+		// The video is complete once its context closes.
+		if (run.video) {
+			await page.video().saveAs(join(run.runDir, run.video));
+			await rm(join(run.runDir, ".video"), { recursive: true, force: true });
+		}
 	}
 }
 
@@ -536,6 +544,8 @@ export async function repro(
 		reportTitle,
 		// The target's documented shortcuts and hints, sent as data.
 		appNotes,
+		// A file name in runDir for a video of the attempt (the retake).
+		video,
 	},
 ) {
 	const origin = new URL(appOrigin).origin;
@@ -554,6 +564,7 @@ export async function repro(
 		callEmber,
 		maxOutputTokens,
 		onProgress,
+		video,
 		reportTitle:
 			typeof reportTitle === "string" ? reportTitle.slice(0, 300) : undefined,
 		appNotes:
