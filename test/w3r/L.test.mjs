@@ -11,6 +11,7 @@ import {
 	localEnv,
 	modelReply,
 	pinFixture,
+	proofCode,
 	readJson,
 	sha256,
 	startChild,
@@ -284,6 +285,56 @@ test("TC-R10-3/eval-execution", { timeout: 240000 }, async () => {
 						report.results.filter((r) => r.status === "eligible_not_attempted")
 							.length,
 						7,
+					);
+				},
+			),
+		),
+	);
+});
+
+test("W5-CENSUS-PROFILE/refused-call-seeds-state", { timeout: 240000 }, async () => {
+	await temporary((root) =>
+		withApps(root, ({ bug }) =>
+			withEmber(
+				root,
+				[
+					modelReply(archive),
+					modelReply({
+						actions: archive.steps,
+						done: true,
+						verdict: "reproduced",
+					}),
+					modelReply({
+						code: `${proofCode}\n// setAppState\n`,
+						filename: "regression.test.mjs",
+						assertion: "archive-status",
+					}),
+					{ mode: "api_error" },
+				],
+				async ({ env, server }) => {
+					const options = cachedCorpus(root, bug.origin);
+					const result = await cliRun(
+						root,
+						["eval", "--max-issues", "1", ...options],
+						env,
+					);
+					assert.equal(result.code, 0, result.stderr);
+					const proof = readJson(
+						join(root, "out/runs", String(ids[0]), "proof.json"),
+					);
+					assert.equal(proof.attempts[0]?.reason, "seeds_state");
+					const manifest = readJson(fixture("pairs", "pairs.json"));
+					const provePrompt = JSON.parse(
+						server.requests[2].body.messages[1].content,
+					);
+					assert.deepEqual(
+						provePrompt.refused_test_calls,
+						manifest.refused_test_calls,
+					);
+					assert.equal(provePrompt.target_test_notes, manifest.test_notes);
+					assert.match(
+						JSON.stringify(server.requests[0].body),
+						/Target app notes/,
 					);
 				},
 			),
