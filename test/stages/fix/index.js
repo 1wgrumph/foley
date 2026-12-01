@@ -312,7 +312,9 @@ test("TC-FIX-10/tool-budget-answered", { timeout: 240000 }, async () => {
 				],
 			);
 			assert.ok(
-				!result.rounds.some((r) => r.kind === "reminder" || r.rule === "tools_used"),
+				!result.rounds.some(
+					(r) => r.kind === "reminder" || r.rule === "tools_used",
+				),
 				"5th to 8th grep must be answered, not a reminder or patch rejection",
 			);
 			assert.match(sent(server, 5), /Archived/);
@@ -357,10 +359,7 @@ test("TC-FIX-10/tool-reminder", { timeout: 240000 }, async () => {
 			assert.equal(result.rounds[8].rule, "tools_used");
 			assert.match(sent(server, 9), /no grep or read turns are left/);
 			// Only one patch round was needed after the reminder.
-			assert.equal(
-				result.rounds.filter((r) => r.kind === "patch").length,
-				1,
-			);
+			assert.equal(result.rounds.filter((r) => r.kind === "patch").length, 1);
 		},
 	);
 });

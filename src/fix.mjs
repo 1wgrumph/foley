@@ -31,7 +31,8 @@ import { hasCredentialShape, reask } from "./text-safety.mjs";
 
 const TEST_FILE = "regression.test.mjs";
 const MAX_PATCHES = 3; // patch rounds, each checked
-const MAX_TOOL_CALLS = 4; // grep and read turns before a patch
+const MAX_TOOL_CALLS = 8; // grep and read turns before a patch
+const MAX_REMINDERS = 2; // tools_used reminders after the tool budget is spent
 const MAX_EDITS = 3;
 const EDIT_CHARS = 4_000;
 const SUMMARY_CHARS = 200;
@@ -714,9 +715,12 @@ const feedback = (round) => {
 	});
 };
 
-// One reply: a grep or read is answered while turns are left; anything else
-// is a patch round, checked and, when valid, verified. Returns the round
-// record, the checked patch and the message to send back.
+// One reply: a grep or read is answered while turns are left; after the tool
+// budget is spent it is a reminder (up to MAX_REMINDERS) without counting as
+// a patch round, and only after the reminders are spent does a further grep
+// or read count as a patch round. Anything else is a patch round, checked
+// and, when valid, verified. Returns the round record, the checked patch
+// and the message to send back.
 async function answer(ctx, output, state) {
 	if (toolCall(output) && state.tools < MAX_TOOL_CALLS) {
 		state.tools++;
@@ -726,6 +730,11 @@ async function answer(ctx, output, state) {
 			...(result.error && { error: result.error }),
 		};
 		return { round, back: JSON.stringify({ tool_result: result }) };
+	}
+	if (toolCall(output) && state.reminders < MAX_REMINDERS) {
+		state.reminders++;
+		const round = { kind: "reminder", rule: "tools_used" };
+		return { round, back: feedback(round) };
 	}
 	state.patches++;
 	const patch = toolCall(output)
@@ -742,12 +751,13 @@ async function answer(ctx, output, state) {
 	return { round, patch, back: feedback(round) };
 }
 
-// The turn loop: at most MAX_PATCHES patch rounds and MAX_TOOL_CALLS grep or
-// read turns, each rejection fed back. Stops at an accepted patch or a failed
-// model call.
+// The turn loop: at most MAX_PATCHES patch rounds, MAX_TOOL_CALLS grep or
+// read turns and MAX_REMINDERS tools_used reminders, each rejection fed
+// back. Stops at an accepted patch or a failed model call. The worst case
+// is MAX_TOOL_CALLS + MAX_REMINDERS + MAX_PATCHES model calls.
 async function turns(ctx, call, messages) {
 	const rounds = [];
-	const state = { patches: 0, tools: 0 };
+	const state = { patches: 0, tools: 0, reminders: 0 };
 	while (state.patches < MAX_PATCHES) {
 		const reply = await call(messages);
 		if (reply?.status === "malformed_output") {
