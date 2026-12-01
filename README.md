@@ -60,8 +60,9 @@ The prompt and token trace in [`trace/9852/`](trace/9852/) is the same run.
 ## Results
 
 Every live figure below comes from runs on 2026-11-25, except the wave-5 fix
-runs (9852 runs 30 to 42), which ran on 2026-11-30. Amounts are from the
-Foley ledger, which records the usage the API reports at the published prices.
+runs (9852 runs 30 to 42), which ran on 2026-11-30, and the census rerun,
+which ran on 2026-12-01. Amounts are from the Foley ledger, which records
+the usage the API reports at the published prices.
 
 ### Three real bug-and-fix pairs
 
@@ -229,9 +230,11 @@ scores each issue's latest run and reports the issue's total beside it.
   the observed value. It does not mean that the bug is confirmed against a
   fix, because census issues have no fixed build. It does not mean that the
   condition is the reporter's bug, because Ember chooses the condition.
-- No census issue has a kept failing test. All 11 proofs were rejected: 10
-  because Ember's test passed on the bug build or failed on values unrelated
-  to the condition, and 1 because the test errored.
+- In the first census, no issue kept a failing test. All 11 proofs were
+  rejected: 10 because Ember's test passed on the bug build or failed on
+  values unrelated to the condition, and 1 because the test errored. The
+  2026-12-01 rerun below kept failing tests with no fixed-build control for 2
+  of the 11 issues in 10 of 10 runs and verified no patch.
 - All 25 misses are "failure not shown": reproduction ran, but the page never
   showed the condition's value.
 - The 8 held-out issues are among the 36 attempted, with their second-run
@@ -240,9 +243,49 @@ scores each issue's latest run and reports the issue's total beside it.
 Sources: [`docs/evidence/census-summary.json`](docs/evidence/census-summary.json),
 [`docs/evidence/census-rows.json`](docs/evidence/census-rows.json).
 
+### Census rerun with the target profile (2026-12-01)
+
+The retake rejected 4 patches that had passed Ember's own test and the
+nearby tests, because its replay on a page built from the patch still showed
+the failure. These are failing tests with no fixed-build control, and no
+open issue got a verified patch.
+
+Observer: orchestrator, Claude Code / Claude Opus 5.5; i7; 2026-12-01;
+target revision `eaa7fa3`. The 11 census issues that reached
+`failure_observed` in the first census were rerun with `foley backlog` on
+`main` `74a3405`, with the pair target profile (notes, `refused_test_calls`,
+1024 MiB) now applied to census runs.
+
+- Batch 1 results: 2 issues kept a failing test (`failing_test_no_control`):
+  **10855** (the hand tool flickers to the previous tool while H is held;
+  the predicate `appState.activeTool.type` expected `hand`, observed
+  `diamond`) and **9049** (the eraser does not delete strokes;
+  `elements[0].isDeleted` expected true, observed false). 2 reproduced,
+  but Ember's test did not show the failure (`failure_observed`): 12720 and
+  9240. 7 were not reproduced this time (`attempted_miss`): 10480, 10863,
+  9509, 9710, 9782, 9812, 9815.
+- Repeats: 10855 and 9049 ran 5 times each in total: batch 1, 2 retries on
+  `74a3405`, and 2 runs on `0684244` after PR #10 widened the fix stage's
+  tool budget. A failing test was kept in 10 of 10 runs, every one written
+  through pointer and keyboard input with the `refused_test_calls` input
+  rule applied. No patch was verified (0 of 10).
+- The 28 patch rounds were: 10 `invalid_patch`/`tools_used` (mostly before
+  PR #10), 7 `test_still_fails`, 4 `retake_shows_failure`, 4
+  `invalid_patch`/`search_not_unique` and 3 `malformed_output`. One run
+  (10855, after PR #10) ended `budget_refused` at its $0.20 case cap.
+- The 4 `retake_shows_failure` rounds are patches that had passed the kept
+  test twice and the nearby tests; Foley rejected them because its retake on
+  a page built from the patch still showed the failure.
+- Open issues have no fixed build, so these tests have no fixed-build
+  control: they show the reported state on the bug build, not that it is the
+  reported bug. The rerun spent $0.484691 (ledger 2,949,593 to 3,434,284
+  µUSD).
+
+Source: [`docs/evidence/census-rerun-2026-12-01.json`](docs/evidence/census-rerun-2026-12-01.json).
+
 ### Spend
 
-Total live spend: $2.949593 of the $10 event limit. Foley stops itself at
+Total live spend: $3.434284 of the $10 event limit. Foley stops itself at
 $9.00. The ledger baseline is 0. Source: `node bin/foley.mjs spend` on this
 repository's ledger, copied to
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
@@ -258,12 +301,15 @@ repository's ledger, copied to
 | 9852 repeat runs after the review repair, 10 runs | $0.135041 |
 | 9852 wave-5 fix runs, 7 runs (one refused at no cost) | $0.097525 |
 | 9852 runs on the merged code (PR #5 and PR #6), 6 runs | $0.140371 |
-| Total | $2.949593 |
+| Census rerun of 11 issues with the target profile, and repeats of 10855 and 9049 (2026-12-01) | $0.484691 |
+| Total | $3.434284 |
 
 Item amounts are ledger differences recorded in `logs/S3-RETURN.md`,
 `logs/S3b-RETURN.md`, `logs/S5-RETURN.md`, `logs/S6-RETURN.md`,
-`logs/S6b-RETURN.md` and, for the last two items,
-[`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt). They add
+`logs/S6b-RETURN.md`, [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
+for the two merged-code items and
+[`docs/evidence/census-rerun-2026-12-01.json`](docs/evidence/census-rerun-2026-12-01.json)
+for the census-rerun item. They add
 up to the ledger total. The ledger is Foley's own record of the usage the API
 reported; it was not checked against the provider's billing page.
 
@@ -331,8 +377,9 @@ and `logs/S3b-RETURN.md`.
   are therefore not an untouched benchmark. Since wave 5, census (`backlog`)
   and evaluation (`eval`) runs receive the same notes and the same test
   input rule (`refused_test_calls`) as pair runs, through
-  `src/target-profile.mjs`. The census and held-out results above predate
-  that change and ran without the notes and the rule.
+  `src/target-profile.mjs`. The first census and held-out results above
+  predate that change and ran without the notes and the rule; the
+  2026-12-01 census rerun used them.
 - A verified patch is so far shown on one issue, 9852. Its title says the
   eraser is switched to "via shortcut", so the report itself points at a
   keyboard interaction. The issue body was not sent: Foley sends the
@@ -449,7 +496,7 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":2949593,"booked":0,"total":2949593,"per_stage":{"probe":5606,"watch":1138635,"repro":1479084,"prove":292372,"fix":19598}}
+{"baseline":0,"settled":3434284,"booked":0,"total":3434284,"per_stage":{"probe":5606,"watch":1273652,"repro":1692340,"prove":342957,"fix":105431}}
 ```
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the

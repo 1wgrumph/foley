@@ -1,13 +1,13 @@
 {
   "baseline": 0,
-  "settled": 2949593,
+  "settled": 3434284,
   "booked": 0,
-  "total": 2949593,
+  "total": 3434284,
   "per_stage": {
     "probe": 5606,
-    "watch": 1138635,
-    "repro": 1479084,
-    "prove": 292372,
-    "fix": 19598
+    "watch": 1273652,
+    "repro": 1692340,
+    "prove": 342957,
+    "fix": 105431
   }
 }

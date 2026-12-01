@@ -47,9 +47,11 @@ first reaches Ember in a fix call through the model-free locate step, never
 in a Watch, reproduction or proof request. Two other real pairs did not
 verify. On a
 dated census of 50 Excalidraw bug reports with video, Foley observed the
-failure on 11 of 36 attempted issues and kept no test for any of them.
-Total model spend for the event was $2.949593, under a $9.00 stop enforced
-in code. The limit is $10.
+failure on 11 of 36 attempted issues and kept no test for any of them in the
+first census; a rerun on 2026-12-01 of those 11 with the target profile
+kept failing tests with no fixed-build control for 2 issues in 10 of 10
+runs but verified no patch. Total model spend for the event was $3.434284,
+under a $9.00 stop enforced in code. The limit is $10.
 
 BRAN v0.4.0 (MIT OR Apache-2.0) is prior work, imported unchanged at the tag
 `baseline-bran-v0.4.0`. Everything after that tag was built during the event.
@@ -77,7 +79,7 @@ The owner records the screen. Open these before recording:
 | 1:40 | Replay page, Fix section, fix turns | Ember greps and reads the source, then proposes patches. Its first two were refused — one did not build, one was invalid — and the third passed every check |
 | 2:00 | Replay page, Fix section: Ember's patch beside the upstream fix | Ember's guard returns early while a line is being drawn. Upstream changed the same action's key test instead. Same function, a different guard. Checked by Foley, not reviewed by a person |
 | 2:20 | Replay page, run cost panel | The demo run took 15 Ember calls, 241 seconds, for under two cents. On the final code, one of two runs verified a patch; the other missed. Two earlier runs reached a proof but were rejected by a retake defect that has since been fixed |
-| 2:40 | Census index, briefly; then the README on GitHub | The same pipeline on 50 real reports observed 11 failures and kept no test. Total spend $2.95 of the $10 limit, stopped at $9 in code. The repository is github.com/1wgrumph/foley. `npm run demo:offline` runs the whole loop, fix and retake included, with no key |
+| 2:40 | Census index, briefly; then the README on GitHub | The same pipeline on 50 real reports observed 11 failures and kept no test in the first census; a rerun on 11 real open reports kept failing tests for 2 and the retake rejected 4 patches that passed their own test. Total spend $3.43 of the $10 limit, stopped at $9 in code. The repository is github.com/1wgrumph/foley. `npm run demo:offline` runs the whole loop, fix and retake included, with no key |
 
 These are recorded runs, not live.
 
@@ -88,10 +90,10 @@ weights; ties break on Technicality.
 
 | Criterion | What the page asks | Evidence |
 | --- | --- | --- |
-| Technicality | How difficult the project is to recreate, whether it goes beyond the average hackathon project, and how much was built in a short time | Six stages over one governed Ember client: frame-based Watch, a Rust adapter over BRAN for code location, a screenshot-and-pointer browser loop with Foley's own page verdict, fixed-build replay to reject false reproductions, sandboxed test verification on both builds plus a model-free rerun, and a patch stage with bounded grep/read tool turns, edit checks, nearby-test runs and a video retake on a sandboxed Vite build of the patched source. Around that: a reserve-before-send spend ledger under a lock ($9.00 stop), a namespace sandbox for model-written code, a resumable stage journal, core-proof digests, and measured Ember protocol facts (frames against video, reasoning-effort limits, audio, native computer use measured head-to-head). See [ARCHITECTURE.md](ARCHITECTURE.md), [SAFETY.md](SAFETY.md), README "Measured Ember facts" |
+| Technicality | How difficult the project is to recreate, whether it goes beyond the average hackathon project, and how much was built in a short time | Six stages over one governed Ember client: frame-based Watch, a Rust adapter over BRAN for code location, a screenshot-and-pointer browser loop with Foley's own page verdict, fixed-build replay to reject false reproductions, sandboxed test verification on both builds plus a model-free rerun, and a patch stage with bounded grep/read tool turns, edit checks, nearby-test runs and a video retake on a sandboxed Vite build of the patched source. Around that: a reserve-before-send spend ledger under a lock ($9.00 stop), a namespace sandbox for model-written code, a resumable stage journal, core-proof digests, and measured Ember protocol facts (frames against video, reasoning-effort limits, audio, native computer use measured head-to-head). The 2026-12-01 census rerun ([`census-rerun-2026-12-01.json`](evidence/census-rerun-2026-12-01.json)) adds a backlog run of 11 issues with the target profile and repeats on two issues, showing 28 patch rounds checked by the retake, including 4 patches that passed the kept test and nearby tests but were rejected because the retake still showed the failure. See [ARCHITECTURE.md](ARCHITECTURE.md), [SAFETY.md](SAFETY.md), README "Measured Ember facts" |
 | Creativity | How creative the project is and whether it is something new | Foley treats the bug reporter's video as the specification and adds the step code agents usually skip: proving the fix by re-shooting the scene. The Retake view plays the reporter's recording beside Foley's replay of the same steps on Ember's patched build, and the patch is kept only when the failure is gone on screen and on the page check. Ember proposes everything; Foley believes nothing it has not run |
 | Demo | Whether the demo is impressive, well engineered and working | The script above, opening on the Retake view and showing Ember's patch beside the upstream fix, from a recorded run whose trace is committed ([`trace/9852/`](../trace/9852/)). `npm run demo:offline` runs the full loop — watch, reproduce, prove, fix, retake — from a fresh clone with no key and no network, including one rejected patch before the verified one |
-| Potential | Whether the project points toward new uses of Muse Ember's coding, tool-calling and agentic capabilities | One model does four different agentic jobs in one pipeline: perception over sampled frames, tool-calling against a live browser (screenshots in, typed pointer and keyboard actions out), test authoring inside the target's own runner, and source repair through grep/read/patch turns with rejections fed back. Each job is bounded by a deterministic check, which is the shape that lets the same pattern run unattended over a backlog: the census already runs it over 50 real reports for cents each |
+| Potential | Whether the project points toward new uses of Muse Ember's coding, tool-calling and agentic capabilities | One model does four different agentic jobs in one pipeline: perception over sampled frames, tool-calling against a live browser (screenshots in, typed pointer and keyboard actions out), test authoring inside the target's own runner, and source repair through grep/read/patch turns with rejections fed back. Each job is bounded by a deterministic check, which is the shape that lets the same pattern run unattended over a backlog: the census already runs it over 50 real reports for cents each, and the 2026-12-01 rerun kept failing tests with no fixed-build control for 2 issues in 10 of 10 runs while verifying no patch, with the retake rejecting 4 otherwise passing patches — the backlog pattern holds at cents per issue but open-issue proofs stay without a fixed-build control |
 
 ## Prize fit
 
@@ -110,18 +112,20 @@ weights; ties break on Technicality.
   recordings and must re-create the failure by hand before any fix can
   start. Foley does that re-creation unattended for $0.017368 and 241 s on
   the demo issue, and ran a dated census of 50 real reports, observing 11
-  failures, within a total event spend of $2.949593 — unit costs that only
+  failures, within a total event spend of $3.434284 — unit costs that only
   work at Ember's prices ($0.10/$0.50 per million tokens) with prompt
   caching. Honestly bounded: one application so far (Excalidraw), notes
-  written by a person, no census test kept yet, and patches checked by
-  Foley rather than reviewed by a person. The README states every limit.
+  written by a person, the first census kept no test and the 2026-12-01
+  rerun kept failing tests with no fixed-build control for 2 issues in 10
+  of 10 runs while verifying no patch, and patches checked by Foley rather
+  than reviewed by a person. The README states every limit.
 
 ## Event rules to evidence
 
 | Rule | How the repository meets it |
 | --- | --- |
 | The product's AI uses only `muse-ember-1.0` through the Meta Model API | `src/ember.mjs` holds the only network call; host and model are constants, and another model is refused before any connection (test `TC-R03-1` in `test/ember/`). `tools/check-public.mjs` lists the network hosts named in runtime source and fails on any other model provider |
-| Total model spend at most $10 | $2.949593 in total ([`evidence/spend-summary.json`](evidence/spend-summary.json), from `node bin/foley.mjs spend`). `src/ember.mjs` stops at $9.00 and reserves each request's priced upper bound before it is sent. Issue 9852's seventh wave-5 run shows the governor working: refused at the issue's $0.50 case cap before any call |
+| Total model spend at most $10 | $3.434284 in total ([`evidence/spend-summary.json`](evidence/spend-summary.json), from `node bin/foley.mjs spend`). `src/ember.mjs` stops at $9.00 and reserves each request's priced upper bound before it is sent. Issue 9852's seventh wave-5 run shows the governor working: refused at the issue's $0.50 case cap before any call |
 | Only event work is demonstrated; prior work is identified | `vendor/bran/` is BRAN v0.4.0, unchanged at tag `baseline-bran-v0.4.0`; `git diff --exit-code baseline-bran-v0.4.0 -- vendor/bran` prints nothing. README "Prior work and event work" and [NOTICE](../NOTICE) |
 | The repository is public | `node tools/check-public.mjs --tree .` and `gitleaks detect --no-banner --redact` pass before each push. Reporters' recordings are referenced by URL and SHA-256 only and are never committed |
 | Prompt and token trace | [`trace/9852/`](../trace/9852/): `summary.json` (15 calls, 94,884 input tokens: 49,808 uncached and 45,076 cached, 24,400 output tokens, $0.017368, verdict `proof_verified`), `calls.json` (each request as sent, with its prompt as text and images as SHA-256 digests) and `replies.json` (each validated reply, the kept test, both runner outputs, the fix record and the patch). It records 9852 run 31, labelled `9852-fix-retake`, which is the demo run, and is written by `tools/export-trace.mjs` from that run's own call records. `tools/check-public.mjs` fails on a home path, a key shape or inline media in it. The `out/prompts/` folder itself is never committed |
