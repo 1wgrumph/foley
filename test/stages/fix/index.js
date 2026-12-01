@@ -851,7 +851,9 @@ test("TC-FIX-8/origin-blocked", { timeout: 240000 }, async () => {
 	// A patched page that loads a cross-origin asset is still verified when
 	// every scripted step succeeds and the expected value shows. The origin
 	// lock records the refused request as a blocked event without an action;
-	// only a blocked step action counts as a failed step.
+	// only a blocked step action counts as a failed step. The refusal is
+	// incidental only when the original reproduction recorded the same
+	// refusal (reason and detail).
 	const crossOrigin = modelReply({
 		summary: "Fix archive and load a CDN font",
 		edits: [
@@ -868,33 +870,106 @@ test("TC-FIX-8/origin-blocked", { timeout: 240000 }, async () => {
 			},
 		],
 	});
-	await fixScenario([crossOrigin], (result, { runDir }) => {
-		assert.equal(result.status, "patch_verified");
-		assert.equal(result.retake.status, "failure_gone");
-		assert.equal(result.retake.predicate_value, "Archived");
-		assert.equal(result.retake.predicate_available, true);
-		const replay = readJson(join(runDir, "fix/retake/replay.json"));
-		assert.ok(
-			replay.events.some(
-				(event) =>
-					event.type === "blocked" &&
-					event.reason === "origin" &&
-					event.action === undefined,
-			),
-			"expected an origin-lock blocked event without an action",
-		);
-		assert.ok(
-			!replay.events.some(
-				(event) =>
-					event.type === "action_error" || event.type === "dropped_action",
-			),
-			"no step error or dropped action should be recorded",
-		);
-		assert.ok(
-			!replay.events.some(
-				(event) => event.type === "blocked" && event.action !== undefined,
-			),
-			"no blocked step action should be recorded",
-		);
+	await fixScenario(
+		[crossOrigin],
+		(result, { runDir }) => {
+			assert.equal(result.status, "patch_verified");
+			assert.equal(result.retake.status, "failure_gone");
+			assert.equal(result.retake.predicate_value, "Archived");
+			assert.equal(result.retake.predicate_available, true);
+			const replay = readJson(join(runDir, "fix/retake/replay.json"));
+			assert.ok(
+				replay.events.some(
+					(event) =>
+						event.type === "blocked" &&
+						event.reason === "origin" &&
+						event.detail === "https://fonts.example.com" &&
+						event.action === undefined,
+				),
+				"expected an origin-lock blocked event for the CDN origin",
+			);
+			assert.ok(
+				!replay.events.some(
+					(event) =>
+						event.type === "action_error" || event.type === "dropped_action",
+				),
+				"no step error or dropped action should be recorded",
+			);
+			assert.ok(
+				!replay.events.some(
+					(event) => event.type === "blocked" && event.action !== undefined,
+				),
+				"no blocked step action should be recorded",
+			);
+		},
+		{
+			baselineEvents: [
+				{
+					type: "blocked",
+					reason: "origin",
+					detail: "https://fonts.example.com",
+					t_s: 0,
+				},
+			],
+		},
+	);
+});
+
+test("TC-FIX-9/origin-unseen-blocked", { timeout: 240000 }, async () => {
+	// A patched page that requests an origin the original reproduction did
+	// not request is not incidental, even when every step succeeds and the
+	// predicate reads the expected value: the refusal could be what makes
+	// the page show it (for example an element_count expecting zero). The
+	// retake is inconclusive, not failure_gone.
+	const crossOrigin = modelReply({
+		summary: "Fix archive and load a CDN font",
+		edits: [
+			{
+				file: "logic.mjs",
+				search: archiveSearch,
+				replace: 'return "Archived";',
+			},
+			{
+				file: "index.html",
+				search: "<title>Archive demo</title>",
+				replace:
+					'<title>Archive demo</title><link rel="stylesheet" href="https://fonts.example.com/roboto.css">',
+			},
+		],
 	});
+	await fixScenario(
+		[crossOrigin, crossOrigin, crossOrigin],
+		(result, { runDir }) => {
+			assert.equal(result.status, "patch_rejected");
+			assert.equal(result.reason, "retake_inconclusive");
+			assert.equal(result.rounds.at(-1).retake.status, "inconclusive");
+			assert.equal(result.rounds.at(-1).retake.predicate_available, true);
+			assert.equal(
+				result.rounds.at(-1).retake.predicate_value,
+				"Archived",
+				"the expected value still shows; only the new refusal is inconclusive",
+			);
+			const replay = readJson(join(runDir, "fix/retake/replay.json"));
+			assert.ok(
+				replay.events.some(
+					(event) =>
+						event.type === "blocked" &&
+						event.reason === "origin" &&
+						event.detail === "https://fonts.example.com" &&
+						event.action === undefined,
+				),
+				"expected the unseen origin refusal in the retake replay",
+			);
+		},
+		{
+			baselineEvents: [
+				{
+					type: "blocked",
+					reason: "origin",
+					detail: "https://cdn.example.net",
+					t_s: 0,
+				},
+			],
+		},
+	);
 });
