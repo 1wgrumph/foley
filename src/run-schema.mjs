@@ -427,12 +427,30 @@ const samePredicate = (a, b) =>
 
 // A step failed in the retake when its scripted action errored, was dropped,
 // or was blocked as a step (it carries the action). A page request the
-// origin lock refused is recorded without an action and proves nothing
-// about the steps, so it does not fail the retake.
+// origin lock refused is recorded without an action and is incidental
+// only when the original reproduction recorded the same refusal (reason
+// and detail); any refusal only in the retake could be what makes the
+// predicate read as expected, so it makes the retake inconclusive.
 const isRetakeStepFailure = (event) =>
 	event?.type === "action_error" ||
 	event?.type === "dropped_action" ||
 	(event?.type === "blocked" && event.action !== undefined);
+const isActionlessBlocked = (event) =>
+	event?.type === "blocked" && event.action === undefined;
+// Reason and detail of an origin-lock refusal (origin, websocket or
+// download); downloads record no detail.
+const blockedKey = (event) =>
+	`${event?.reason ?? ""}\x00${event?.detail ?? ""}`;
+// The original reproduction's actionless refusals as keys; empty when it
+// recorded none. Accepts the events array or the replay document itself.
+const baselineBlockedKeys = (baseline) => {
+	const events = Array.isArray(baseline)
+		? baseline
+		: isObject(baseline) && Array.isArray(baseline.events)
+			? baseline.events
+			: [];
+	return new Set(events.filter(isActionlessBlocked).map(blockedKey));
+};
 
 const retakeAvailable = (attempt) =>
 	attempt?.predicate_available !== undefined
@@ -444,15 +462,24 @@ const retakeAvailable = (attempt) =>
  * The retake evidence both live acceptance and the core-proof check share:
  * the failure is gone, the observation was available, the stored value is
  * the expected JSON scalar exactly (null included), and no scripted step
- * failed. When a fix record is given, it must agree with the replay.
+ * failed. An actionless blocked event is incidental only when baseline
+ * (the original reproduction's events or replay document) recorded the
+ * same reason and detail. When a fix record is given, it must agree
+ * with the replay.
  */
-export function retakeEvidenceOk(replay, predicate, fixRetake) {
+export function retakeEvidenceOk(replay, predicate, fixRetake, baseline) {
 	if (!isObject(replay) || !isObject(predicate)) return false;
 	const last = replay?.attempts?.at(-1);
 	if (!last) return false;
 	if (replay.observed !== false || last.observed_before) return false;
 	if (!Array.isArray(replay.events) || replay.events.some(isRetakeStepFailure))
 		return false;
+	const retakeBlocked = replay.events.filter(isActionlessBlocked);
+	if (retakeBlocked.length) {
+		const known = baselineBlockedKeys(baseline);
+		if (retakeBlocked.some((event) => !known.has(blockedKey(event))))
+			return false;
+	}
 	if (!retakeAvailable(last)) return false;
 	if (!samePredicate(last.predicate_value, predicate.expected)) return false;
 	if (fixRetake !== undefined) {
@@ -467,7 +494,7 @@ export function retakeEvidenceOk(replay, predicate, fixRetake) {
 // a kept test, and an accepted round with the kept test passing twice on the
 // bug build with the patch, the nearby tests passing, and a retake where the
 // failure is gone, backed by the stage manifest and the retake replay.
-async function supportedPatch(run, fix, proof, runDir) {
+async function supportedPatch(run, fix, proof, runDir, baseline) {
 	// Manifest, summary and fix record agree in both directions.
 	if (run.fix?.status !== "patch_verified")
 		return proof?.stages?.fix !== "patch_verified";
@@ -498,10 +525,15 @@ async function supportedPatch(run, fix, proof, runDir) {
 	let replayOk = false;
 	if (agreed && insideRun(run.fix.retake.replay)) {
 		try {
-			const replay = JSON.parse(
+			const retakeReplay = JSON.parse(
 				await readFile(join(runDir, run.fix.retake.replay), "utf8"),
 			);
-			replayOk = retakeEvidenceOk(replay, run.predicate, round.retake);
+			replayOk = retakeEvidenceOk(
+				retakeReplay,
+				run.predicate,
+				round.retake,
+				baseline,
+			);
 		} catch {
 			replayOk = false;
 		}
@@ -592,7 +624,7 @@ export async function checkCoreProof(runDir) {
 		entries.every(([path, digest]) => traced.get(path) === digest) &&
 		JSON.stringify(listed) === JSON.stringify(required);
 	if (!exact) return { status: "incomplete" };
-	if (!(await supportedPatch(run, fixRecord, proof, runDir)))
+	if (!(await supportedPatch(run, fixRecord, proof, runDir, replay)))
 		return { status: "patch_unsupported" };
 	const identity =
 		run?.issue_url === proof.issue_url &&

@@ -1080,9 +1080,13 @@ const STAGE_FNS = {
 		const proof = JSON.parse(
 			await readFile(join(runDir, "proof.json"), "utf8"),
 		);
-		const replayed = await readFile(join(runDir, "replay.json"), "utf8")
-			.then((text) => JSON.parse(text).reproduced_steps)
-			.catch(() => undefined);
+		const replayDoc = await readFile(join(runDir, "replay.json"), "utf8")
+			.then((text) => JSON.parse(text))
+			.catch(() => null);
+		const replayed = replayDoc?.reproduced_steps;
+		const baselineEvents = Array.isArray(replayDoc?.events)
+			? replayDoc.events
+			: [];
 		const result = await fix(
 			{
 				steps: Array.isArray(replayed) ? replayed : run.steps,
@@ -1106,6 +1110,7 @@ const STAGE_FNS = {
 				caseBudget: o.caseBudget,
 				...(o.reportTitle && { reportTitle: o.reportTitle }),
 				pageBuild: pageBuildOf(o),
+				baselineEvents,
 			},
 		);
 		run.fix = fixSummary(result);

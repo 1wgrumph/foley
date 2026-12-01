@@ -783,6 +783,22 @@ test("TC-FIX-8/patch-unsupported-extra", settings, async () => {
 							{ type: "dropped_action", action: "evaluate", t_s: 1 },
 						],
 					})),
+				// An actionless refusal the original reproduction did not
+				// record is not incidental, even though only blocked step
+				// actions were already rejected.
+				replayOriginBlockedNew: ({ update }) =>
+					update("fix/retake/replay.json", (replay) => ({
+						...replay,
+						events: [
+							...replay.events,
+							{
+								type: "blocked",
+								reason: "origin",
+								detail: "https://fonts.example.com",
+								t_s: 1,
+							},
+						],
+					})),
 			};
 			const accepted = [];
 			for (const [name, change] of Object.entries(changes))
