@@ -22,7 +22,7 @@ const media = new Map(
 		".gif": "image/gif",
 		".mp4": "video/mp4",
 		".webm": "video/webm",
-		".mov": "video/mp4",
+		".mov": "video/quicktime",
 	}),
 );
 
@@ -181,8 +181,12 @@ export async function snapshot(root, inline) {
 		...rejectedPaths(run, fixRecord),
 	])) {
 		if (!insideRun(name)) throw new Error("Invalid media path");
-		const type = mediaType(name);
-		if (!type) throw new Error("Unsupported media type");
+		const httpType = mediaType(name);
+		if (!httpType) throw new Error("Unsupported media type");
+		// QuickTime H.264 plays in browsers as video/mp4; HTTP keeps the
+		// recorded type. Only embedded data URLs take the workaround.
+		const type =
+			inline && extname(name).toLowerCase() === ".mov" ? "video/mp4" : httpType;
 		if (inline) {
 			let bytes;
 			try {
