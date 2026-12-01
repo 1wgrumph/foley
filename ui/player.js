@@ -615,8 +615,13 @@ function retakePanel({ run, fix }) {
 		retake.status === "failure_gone"
 			? "Patched build · failure gone"
 			: human(retake.status);
+	const bugRead = `on the bug build it read ${JSON.stringify(run.predicate?.observed)}`;
 	byId("retake-note").textContent =
-		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value ?? "unavailable")}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+		value === undefined
+			? `Foley replayed the reproducing steps on a page built from Ember’s patch, but the page check value was not recorded; ${bugRead}.`
+			: value === run.predicate?.expected
+				? `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value)}, the expected value; ${bugRead}.`
+				: `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value)}; ${bugRead}.`;
 }
 
 function rejectedPanel({ run, fix }) {
@@ -689,9 +694,11 @@ function rejectedPanel({ run, fix }) {
 		note =
 			"The failure state was present as soon as the patched page loaded, so the reproducing steps were not replayed.";
 	} else if (last.predicate_value === undefined) {
-		note = `Foley replayed the reproducing steps on a page built from Ember’s patch, but the page check value was not recorded, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch, but the page check value was not recorded; the fix needed ${JSON.stringify(run.predicate?.expected)}.`;
+	} else if (last.predicate_value === run.predicate?.observed) {
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check still read ${JSON.stringify(last.predicate_value)}, the failure value; the fix needed ${JSON.stringify(run.predicate?.expected)}.`;
 	} else {
-		note = `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(last.predicate_value)}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch. The retake detected the failure and the page later read ${JSON.stringify(last.predicate_value)}; the fix needed ${JSON.stringify(run.predicate?.expected)}.`;
 	}
 	byId("retake-rejected-note").textContent = note;
 	const n = Number.isSafeInteger(last.nearby_files) ? last.nearby_files : 0;
