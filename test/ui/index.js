@@ -46,7 +46,11 @@ function localRequest(origin, path, method = "GET") {
 				const chunks = [];
 				res.on("data", (chunk) => chunks.push(chunk));
 				res.on("end", () =>
-					resolve({ status: res.statusCode, body: Buffer.concat(chunks) }),
+					resolve({
+						status: res.statusCode,
+						headers: res.headers,
+						body: Buffer.concat(chunks),
+					}),
 				);
 				res.on("error", reject);
 			},
@@ -1120,5 +1124,238 @@ test("TC-R14-7/mov-type", { timeout: 120000 }, async () => {
 			!html.includes("data:video/quicktime;base64,"),
 			"Replay page must not embed recording.mov as video/quicktime",
 		);
+	});
+});
+
+test("TC-FIX-11/accepted-wording-repair", { timeout: 240000 }, async () => {
+	// P2-1: a recorded null stays null, a missing value says not recorded,
+	// and only a value equal to the expected value is called the expected value.
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		const runPath = join(runDir, "run.json");
+		const run = JSON.parse(readFileSync(runPath, "utf8"));
+		run.predicate = {
+			kind: "canvas_state",
+			source: "appState",
+			path: ["x"],
+			expected: null,
+			observed: 0,
+		};
+		writeJson(runPath, run);
+		const fixPath = join(runDir, "fix.json");
+		const fixRecord = JSON.parse(readFileSync(fixPath, "utf8"));
+		fixRecord.rounds.at(-1).retake.predicate_value = null;
+		fixRecord.rounds.at(-1).retake.predicate_available = true;
+		writeJson(fixPath, fixRecord);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const retake = view.page.getByTestId("retake");
+				await retake.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await retake.innerText();
+				assert.ok(
+					text.includes(
+						"The page check read null, the expected value; on the bug build it read 0",
+					),
+					"Recorded null must stay null and be named the expected value",
+				);
+				assert.ok(
+					!text.includes('"unavailable", the expected value'),
+					"Recorded null must not render as unavailable",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		const fixPath = join(runDir, "fix.json");
+		const fixRecord = JSON.parse(readFileSync(fixPath, "utf8"));
+		delete fixRecord.rounds.at(-1).retake.predicate_value;
+		fixRecord.rounds.at(-1).retake.predicate_available = false;
+		writeJson(fixPath, fixRecord);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const retake = view.page.getByTestId("retake");
+				await retake.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await retake.innerText();
+				assert.ok(
+					text.includes(
+						'but the page check value was not recorded; on the bug build it read "Not archived"',
+					),
+					"Missing value must say it was not recorded",
+				);
+				assert.ok(
+					!text.includes(", the expected value"),
+					"Missing value must not be called the expected value",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		const fixPath = join(runDir, "fix.json");
+		const fixRecord = JSON.parse(readFileSync(fixPath, "utf8"));
+		fixRecord.rounds.at(-1).retake.predicate_value = "Still loading";
+		writeJson(fixPath, fixRecord);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const retake = view.page.getByTestId("retake");
+				await retake.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await retake.innerText();
+				assert.ok(
+					text.includes(
+						'The page check read "Still loading"; on the bug build it read "Not archived"',
+					),
+					"Differing value must be read without the expected-value claim",
+				);
+				assert.ok(
+					!text.includes(", the expected value"),
+					"Differing value must not be called the expected value",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+});
+
+test("TC-FIX-11/rejected-changed-value", { timeout: 240000 }, async () => {
+	// P2-2: the failure check and the later value read happen at different
+	// moments. When the recorded value differs from the failure value, the
+	// note must not label the later value as the failure value.
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	await temporary(async (runDir) => {
+		fixtureRun(runDir, "finished", {
+			model_calls: [
+				{ stage: "fix", status: "ok", callIds: ["c1"], cost_micro_usd: 30 },
+			],
+			fix: {
+				status: "patch_rejected",
+				reason: "retake_shows_failure",
+				rounds: 1,
+				rejected_retakes: [
+					{
+						round: 1,
+						status: "shows_failure",
+						video: "fix/rejected/1/retake.webm",
+						replay: "fix/rejected/1/replay.json",
+						screenshots: ["fix/rejected/1/screenshots/001.png"],
+						predicate_value: "Archived",
+						nearby_files: 1,
+						files: ["logic.mjs"],
+					},
+				],
+			},
+		});
+		mkdirSync(join(runDir, "fix", "rejected", "1", "screenshots"), {
+			recursive: true,
+		});
+		copyFileSync(clip, join(runDir, "fix", "rejected", "1", "retake.webm"));
+		copyFileSync(
+			join(runDir, "screenshots", "step-1.png"),
+			join(runDir, "fix", "rejected", "1", "screenshots", "001.png"),
+		);
+		writeJson(join(runDir, "fix", "rejected", "1", "replay.json"), {
+			attempts: [{ predicate_value: "Archived" }],
+			screenshots: [{ path: "screenshots/001.png", t_s: 1, action: "click" }],
+			events: [],
+			observed: true,
+		});
+		writeJson(join(runDir, "fix.json"), {
+			schema: "foley.fix/1",
+			status: "patch_rejected",
+			rounds: [
+				{
+					kind: "patch",
+					reason: "retake_shows_failure",
+					files: ["logic.mjs"],
+					kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
+					nearby: {
+						files: ["logic.test.mjs"],
+						failing_on_bug_build: [],
+						exitCode: 0,
+					},
+					retake: {
+						status: "shows_failure",
+						predicate_value: "Archived",
+						video: "fix/rejected/1/retake.webm",
+						replay: "fix/rejected/1/replay.json",
+						screenshots: ["fix/rejected/1/screenshots/001.png"],
+					},
+				},
+			],
+		});
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const section = view.page.getByTestId("retake-rejected");
+				await section.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await section.innerText();
+				assert.ok(
+					text.includes(
+						'The retake detected the failure and the page later read "Archived"; the fix needed "Archived"',
+					),
+					"Changed value must distinguish the failure from the later read",
+				);
+				assert.ok(
+					!text.includes('still read "Archived", the failure value'),
+					"Changed value must not be labeled the failure value",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+});
+
+test("TC-R14-7/mov-boundaries", { timeout: 120000 }, async () => {
+	// P3: the video/mp4 workaround is for embedded data URLs only. The live
+	// server still serves QuickTime bytes as video/quicktime.
+	const snapshot = await product("ui/render.mjs", "snapshot");
+	const startLive = await product("src/live.mjs", "startLive");
+	const { realpath } = await import("node:fs/promises");
+	await temporary(async (runDir) => {
+		const run = fixtureRun(runDir);
+		copyFileSync(clip, join(runDir, "recording.mov"));
+		run.recording = "recording.mov";
+		writeJson(join(runDir, "run.json"), run);
+		const data = await snapshot(await realpath(runDir), true);
+		assert.match(
+			data.assets["recording.mov"],
+			/^data:video\/mp4;base64,/,
+			".mov must embed as video/mp4",
+		);
+		const live = await startLive(runDir);
+		try {
+			const response = await localRequest(live.origin, "/recording.mov");
+			assert.equal(response.status, 200);
+			assert.equal(
+				response.headers["content-type"],
+				"video/quicktime",
+				".mov must serve as video/quicktime over HTTP",
+			);
+			assert.deepEqual(response.body, readFileSync(clip));
+		} finally {
+			await live.close();
+		}
 	});
 });
