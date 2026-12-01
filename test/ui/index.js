@@ -623,6 +623,12 @@ test("TC-FIX-11/rejected-ui", { timeout: 240000 }, async () => {
 						"logic.mjs",
 					])
 						assert.ok(text.includes(shown), `Rejected section lacks ${shown}`);
+					assert.ok(
+						text.includes(
+							'The page check still read "Not archived", the failure value; the fix needed "Archived"',
+						),
+						"Rejected note must name both the failure value and the expected value",
+					);
 					assert.equal(
 						await section.locator("video").count(),
 						2,
@@ -969,7 +975,8 @@ test("TC-FIX-11/observed-before", { timeout: 240000 }, async () => {
 						"Must say what was observed when predicate held before",
 					);
 					assert.ok(
-						!text.includes('The page check read "Not archived"'),
+						!text.includes('The page check read "Not archived"') &&
+							!text.includes('still read "Not archived"'),
 						"Must not substitute the original failure value",
 					);
 					assert.ok(
@@ -979,6 +986,109 @@ test("TC-FIX-11/observed-before", { timeout: 240000 }, async () => {
 				} finally {
 					await view.context.close();
 				}
+			}
+		});
+	});
+});
+
+test("TC-FIX-11/retake-wording", { timeout: 240000 }, async () => {
+	// The accepted note names the expected value and the bug-build value; the
+	// rejected note with no recorded value names the fix-needed value.
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const retake = view.page.getByTestId("retake");
+				await retake.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await retake.innerText();
+				assert.ok(
+					text.includes(
+						'The page check read "Archived", the expected value; on the bug build it read "Not archived"',
+					),
+					"Accepted note must name the expected and bug-build values",
+				);
+				assert.ok(
+					!text.includes("where the failure value is"),
+					"Accepted note must not use the old wording",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+	await temporary(async (runDir) => {
+		mkdirSync(join(runDir, "fix", "rejected", "1"), { recursive: true });
+		copyFileSync(clip, join(runDir, "fix", "rejected", "1", "retake.webm"));
+		fixtureRun(runDir, "finished", {
+			model_calls: [
+				{ stage: "fix", status: "ok", callIds: ["c1"], cost_micro_usd: 30 },
+			],
+			fix: {
+				status: "patch_rejected",
+				reason: "retake_shows_failure",
+				rounds: 1,
+				rejected_retakes: [
+					{
+						round: 1,
+						status: "shows_failure",
+						video: "fix/rejected/1/retake.webm",
+						replay: "fix/rejected/1/replay.json",
+						screenshots: [],
+						nearby_files: 1,
+						files: ["logic.mjs"],
+					},
+				],
+			},
+		});
+		writeJson(join(runDir, "fix.json"), {
+			schema: "foley.fix/1",
+			status: "patch_rejected",
+			rounds: [
+				{
+					kind: "patch",
+					reason: "retake_shows_failure",
+					files: ["logic.mjs"],
+					kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
+					nearby: {
+						files: ["logic.test.mjs"],
+						failing_on_bug_build: [],
+						exitCode: 0,
+					},
+					retake: {
+						status: "shows_failure",
+						video: "fix/rejected/1/retake.webm",
+						replay: "fix/rejected/1/replay.json",
+						screenshots: [],
+					},
+				},
+			],
+		});
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const section = view.page.getByTestId("retake-rejected");
+				await section.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await section.innerText();
+				assert.ok(
+					text.includes(
+						'but the page check value was not recorded; the fix needed "Archived"',
+					),
+					"Unrecorded note must name the fix-needed value",
+				);
+				assert.ok(
+					!text.includes("where the failure value is"),
+					"Unrecorded note must not use the old wording",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
 			}
 		});
 	});
