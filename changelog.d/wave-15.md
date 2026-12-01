@@ -4,7 +4,7 @@
   `docs/SUBMISSION.md`. At 2:20, the spoken text no longer reads commit
   hashes aloud (`49de02d`, `e092c4d`): it now says the demo run took 15
   Ember calls and four minutes for under two cents, that 2 of 5 runs on
-  9852 verified a patch on the latest code, that Foley verified a patch on
+  9852 verified a patch in the last five runs, that Foley verified a patch on
   open issue 10855 after its retake rejected the first one, and that total
   spend is $3.58 of the $10 limit; the "What the owner shows" cell becomes
   "Results card (four figures), from the recording guide". At 2:40, the old
