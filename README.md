@@ -20,7 +20,7 @@ commits, with no human edit of its output.
 | Patch out | Ember's patch adds an early return to `actionToggleEraserTool`'s `perform` in `packages/excalidraw/actions/actionCanvas.tsx` while `appState.multiElement` is set. Foley kept it (`patch_verified`): the kept test passed twice with it, the nearby action tests still passed, and the retake on the patched build showed `line`, not `eraser` (`failure_gone`). The upstream fix (`cce5001`) changes the same action's `keyTest` instead: same action and file, different guard | [`trace/9852/replies.json`](trace/9852/replies.json) `fix`; `out/demo/9852-fix-retake/fix/patch.diff` beside `fix/upstream.diff` |
 | Pipeline time | 241 s | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt) run 31 |
 | Cost | $0.017368 for 15 model calls: Watch $0.005953 (2 calls), reproduction $0.002990 (5), proof $0.003275 (1), fix $0.005150 (7) | [`trace/9852/calls.json`](trace/9852/calls.json), [`trace/9852/summary.json`](trace/9852/summary.json) |
-| Repeat rate, unchanged code | Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
+| Repeat rate, unchanged code | On the final code (`main` `49de02d`): 1 of 2 runs verified a patch (run 42, retake `failure_gone`); runs 37 and 38 reached a proof but both patches were rejected by a retake defect fixed in PR #6. Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
 
 This is run 31 of issue 9852, made on 2026-11-30 on code head `f904792`. It
 replaces run 24 (2026-11-25, proof only) as the demo run. The pair runs are
@@ -60,7 +60,7 @@ The prompt and token trace in [`trace/9852/`](trace/9852/) is the same run.
 ## Results
 
 Every live figure below comes from runs on 2026-11-25, except the wave-5 fix
-runs (9852 runs 30 to 36), which ran on 2026-11-30. Amounts are from the
+runs (9852 runs 30 to 42), which ran on 2026-11-30. Amounts are from the
 Foley ledger, which records the usage the API reports at the published prices.
 
 ### Three real bug-and-fix pairs
@@ -70,7 +70,7 @@ that fixed it (`fixtures/pairs/pairs.json`).
 
 | Issue | Runs | Result | Spend (S5) | Cause |
 | --- | --- | --- | --- | --- |
-| 9852 | 36; first verified on run 9 | `proof_verified`, `patch_verified` | $0.125794 | Verified. Runs 1 to 8 missed while the product was being fixed; see Limits. Runs 10 to 29 are the repeat runs below; runs 30 to 36 are the wave-5 fix runs in [Fix and Retake](#fix-and-retake-9852-wave-5) |
+| 9852 | 42; first verified on run 9 | `proof_verified`, `patch_verified` | $0.125794 (S5) | Verified. Runs 1 to 8 missed while the product was being fixed; see Limits. Runs 10 to 29 are the repeat runs below; runs 30 to 36 are the wave-5 fix runs and runs 37 to 42 the merged-code runs, in [Fix and Retake](#fix-and-retake-9852-wave-5) |
 | 10840 | 11 | not verified | $0.192960 | The failure needs Alt+R, K, Escape, Alt+R. Ember reached view mode and the laser but never pressed Escape, in 24 attempts over 8 runs. Key presses do not show in the recording |
 | 8418 | 5 | not verified | $0.039742 | The reporter asks for a label change. The fix instead turns the button green, adds an icon and disables it, and the label stays. No text condition from the report separates the two builds. Runs 4 and 5 were recorded as `failure_observed` for steps that the fixed build also showed; under the repaired rule they are `attempted_miss` |
 
@@ -145,9 +145,15 @@ Each row is repeat runs of `foley run --pair 9852` on unchanged product code.
 | After the review repair (`2e1fece`, `1e1a018`) | 6 of 10 | $0.004165 to $0.011802 verified; $0.013028 to $0.035714 missed | 65 to 107 s verified; 71 to 231 s missed |
 | Commit `17791cf`, before the repair | 5 of 5 as recorded | $0.005059 to $0.007482 | 59 to 76 s |
 | Commit `00e38f7`, before the repair | 3 of 5 as recorded | $0.013285 to $0.031716 | 111 to 182 s |
+| On the merged code (runs 37 to 42) | 3 of 6 reached a proof; 1 of 6 verified a patch (run 42, on the final code `49de02d`) | $0.018453 verified; $0.021442 to $0.028084 missed or rejected | 250 s verified; 196 to 287 s missed or rejected |
 
-- The first row is the current number; its runs are detailed in
-  [Fix and Retake](#fix-and-retake-9852-wave-5) above. In the second row, all
+- The wave-5 row is runs 30 to 36 and the merged-code row is runs 37 to 42,
+  both detailed in [Fix and Retake](#fix-and-retake-9852-wave-5) above; the
+  merged-code row is the current number. In the merged-code row, runs 37 and
+  38 reached a proof but both patches were rejected (`retake_inconclusive`)
+  by a retake defect that PR #6 fixed; on the final code (`main` `49de02d`)
+  run 41 missed (`fixed_build_conflict`) and run 42 verified
+  (`failure_gone`). In the second row, all
   six kept tests were read: each uses only keyboard, pointer and toolbar
   input.
 - The four misses after the repair: in two, Watch chose a wrong failure
@@ -285,8 +291,10 @@ The protocol probe ran on the project's own 16.56 s clip,
 - Prompt caching: some 9852 Watch calls report 86 uncached and 28,660 cached
   input tokens instead of 28,746 uncached (`run.json` of runs 16, 18, 19, 26,
   27 and 29). That is a cache hit, and those runs cost less. The wave-5 demo
-  run (run 31) had cache hits: 45,076 of its 49,808 input tokens were cached
-  ([`trace/9852/summary.json`](trace/9852/summary.json)).
+  run (run 31) reported 94,884 input tokens in total: 49,808 uncached and
+  45,076 cached, so 47.5% of its input tokens were cached
+  ([`trace/9852/summary.json`](trace/9852/summary.json), where
+  `src/ember.mjs` stores the two counts separately).
 - Prices: on every probe call the ledger cost equals the reported usage at
   $0.10 per million input tokens and $0.50 per million output tokens. The
   ledger prices cached input tokens at $0.004 per million, the published
@@ -327,7 +335,15 @@ and `logs/S3b-RETURN.md`.
   that change and ran without the notes and the rule.
 - A verified patch is so far shown on one issue, 9852. Its title says the
   eraser is switched to "via shortcut", so the report itself points at a
-  keyboard interaction. `patch_verified` means Foley's checks passed (kept
+  keyboard interaction. The issue body was not sent: Foley sends the
+  recording and the title, not the body. The function's name
+  (`actionToggleEraserTool`), which the body names, first reaches Ember in
+  a fix call inside a source excerpt from the model-free locate step
+  (found with the search term `eraser`), never in a Watch, reproduction or
+  proof request ([`trace/9852/calls.json`](trace/9852/calls.json) shows
+  each request as sent). The Watch request also carries the target notes
+  above, which list the E shortcut for the eraser. `patch_verified` means
+  Foley's checks passed (kept
   test twice, the nearby tests, the retake); no person has reviewed the
   patch, its nearby tests are a bounded sample of at most three files, and
   its guard differs from the upstream fix.
