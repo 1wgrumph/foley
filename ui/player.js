@@ -616,7 +616,7 @@ function retakePanel({ run, fix }) {
 			? "Patched build · failure gone"
 			: human(retake.status);
 	byId("retake-note").textContent =
-		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value ?? "unavailable")}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value ?? "unavailable")}, the expected value; on the bug build it read ${JSON.stringify(run.predicate?.observed)}.`;
 }
 
 function rejectedPanel({ run, fix }) {
@@ -689,9 +689,9 @@ function rejectedPanel({ run, fix }) {
 		note =
 			"The failure state was present as soon as the patched page loaded, so the reproducing steps were not replayed.";
 	} else if (last.predicate_value === undefined) {
-		note = `Foley replayed the reproducing steps on a page built from Ember’s patch, but the page check value was not recorded, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch, but the page check value was not recorded; the fix needed ${JSON.stringify(run.predicate?.expected)}.`;
 	} else {
-		note = `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(last.predicate_value)}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check still read ${JSON.stringify(last.predicate_value)}, the failure value; the fix needed ${JSON.stringify(run.predicate?.expected)}.`;
 	}
 	byId("retake-rejected-note").textContent = note;
 	const n = Number.isSafeInteger(last.nearby_files) ? last.nearby_files : 0;
