@@ -524,7 +524,12 @@ async function retake(ctx, files, dir) {
 		const shows = replay.observed || last?.observed_before;
 		const status = shows
 			? "shows_failure"
-			: retakeEvidenceOk(replay, ctx.predicate)
+			: retakeEvidenceOk(
+					replay,
+					ctx.predicate,
+					undefined,
+					ctx.baselineEvents,
+				)
 				? "failure_gone"
 				: "inconclusive";
 		return {
@@ -798,7 +803,9 @@ async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
  * anchors, the kept test's code and its failing bug-build output. Writes
  * fix.json and, for an accepted patch, fix/patch.diff, fix/upstream.diff (with
  * a fixed build) and the retake under fix/retake/. Status patch_verified,
- * patch_rejected (with a reason) or refused_isolation.
+ * patch_rejected (with a reason) or refused_isolation. baselineEvents are
+ * the original reproduction's events: an actionless blocked event in the
+ * retake is incidental only when they record the same reason and detail.
  */
 export async function fix(
 	{ steps, predicate, anchors, test, bugOutput },
@@ -818,6 +825,9 @@ export async function fix(
 		// {pageDir, appDir?}: the bug page, and the app folder the target's own
 		// Vite builds it from; null when there is no page.
 		pageBuild = null,
+		// The original reproduction's events, for the retake's incidental-
+		// refusal rule; empty when there is no reproduction to compare.
+		baselineEvents = [],
 	},
 ) {
 	const finish = async (result) => {
@@ -840,6 +850,7 @@ export async function fix(
 		predicate,
 		test,
 		pageBuild,
+		baselineEvents,
 		scratch,
 		tracked: trackedFiles(root),
 		baselines: new Map(),
