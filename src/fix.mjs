@@ -524,12 +524,7 @@ async function retake(ctx, files, dir) {
 		const shows = replay.observed || last?.observed_before;
 		const status = shows
 			? "shows_failure"
-			: retakeEvidenceOk(
-					replay,
-					ctx.predicate,
-					undefined,
-					ctx.baselineEvents,
-				)
+			: retakeEvidenceOk(replay, ctx.predicate, undefined, ctx.baselineEvents)
 				? "failure_gone"
 				: "inconclusive";
 		return {

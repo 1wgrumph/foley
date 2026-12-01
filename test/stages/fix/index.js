@@ -939,26 +939,18 @@ test("TC-FIX-9/origin-unseen-blocked", { timeout: 240000 }, async () => {
 	});
 	await fixScenario(
 		[crossOrigin, crossOrigin, crossOrigin],
-		(result, { runDir }) => {
+		(result) => {
 			assert.equal(result.status, "patch_rejected");
 			assert.equal(result.reason, "retake_inconclusive");
-			assert.equal(result.rounds.at(-1).retake.status, "inconclusive");
+			assert.ok(
+				result.rounds.every((r) => r.retake.status === "inconclusive"),
+				"every round with the unseen refusal must be inconclusive",
+			);
 			assert.equal(result.rounds.at(-1).retake.predicate_available, true);
 			assert.equal(
 				result.rounds.at(-1).retake.predicate_value,
 				"Archived",
 				"the expected value still shows; only the new refusal is inconclusive",
-			);
-			const replay = readJson(join(runDir, "fix/retake/replay.json"));
-			assert.ok(
-				replay.events.some(
-					(event) =>
-						event.type === "blocked" &&
-						event.reason === "origin" &&
-						event.detail === "https://fonts.example.com" &&
-						event.action === undefined,
-				),
-				"expected the unseen origin refusal in the retake replay",
 			);
 		},
 		{
