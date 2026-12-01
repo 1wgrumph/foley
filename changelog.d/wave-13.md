@@ -16,8 +16,9 @@
   with a fixed-build control) and 10855 (an open issue: a patch Foley
   verified after its retake rejected Ember's first attempt), each with its
   limits, and add the short subsection on the 2026-12-01 final-code runs.
-  Correct the stale final-code claims: on the final retake code, 9852
-  verified 2 of 5 runs (`49de02d`: runs 41 to 42; `e092c4d`: runs 43 to 45).
+  Correct the stale final-code claims: across two revisions, 9852
+  verified 2 of 5 runs (`49de02d`: 1 of 2, runs 41 to 42; `e092c4d`: 1 of 3,
+  runs 43 to 45).
   Correct the Technicality claim to 28 patch rounds of which 4 reached the
   retake, state the census counts as 5 in the first pass and 11 in the
   rerun, and say that Foley gives Ember the video and the title, not the

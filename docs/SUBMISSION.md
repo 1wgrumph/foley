@@ -36,9 +36,9 @@ reviewed by a person. Of 6 unchanged wave-5 runs that made calls, 2 reached
 a proof and both ended `patch_verified` with retake `failure_gone`; a 7th
 run was refused at the issue's $0.50 case cap before any call. On the
 merged code, runs 37 and 38 reached a proof but both patches were rejected
-by a retake defect fixed in PR #6; on the final retake code, 9852 verified
-2 of 5 runs (`49de02d`: runs 41–42, run 42 verified with retake
-`failure_gone`; `e092c4d`: runs 43–45, run 44 verified). Earlier, on the wave-4
+by a retake defect fixed in PR #6; across two revisions, 9852 verified
+2 of 5 runs (`49de02d`: 1 of 2, runs 41–42, run 42 verified with retake
+`failure_gone`; `e092c4d`: 1 of 3, runs 43–45, run 44 verified). Earlier, on the wave-4
 code, 6 of 10 unchanged runs verified a proof. These pair runs use target
 notes written by a person, and the issue title itself says the eraser is
 reached "via shortcut". The issue body was not sent: Foley sends the
@@ -88,7 +88,7 @@ The owner records the screen. Open these before recording:
 | 1:20 | Replay page, Fix section, fix turns | Ember greps and reads the source, then proposes patches. Its first two were refused — one did not build, one was invalid — and the third passed every check. The function name the body gives first reaches Ember in a fix call, through the model-free locate step |
 | 1:40 | Replay page, Fix section: Ember's patch beside the upstream fix | Ember's guard returns early while a line is being drawn. Upstream changed the same action's key test instead. Same function, a different guard. Checked by Foley, not reviewed by a person |
 | 2:00 | **10855 replay page, "The retake rejected this patch" section: play the reporter's recording beside the rejected retake; on screen the predicate expected `hand`, observed `diamond`** | On an open issue, Ember's first patch passed its own test twice. The retake still showed the wrong tool, so Foley threw it away. The second patch passed the retake too, and Foley kept it |
-| 2:20 | One results card, four figures | The demo run took 15 Ember calls, 241 seconds, for under two cents. On the final retake code, 2 of 5 runs verified a patch on 9852. On open issue 10855, Foley verified a patch after a retake rejection. Total spend $3.58 of the $10 limit |
+| 2:20 | One results card, four figures | The demo run took 15 Ember calls, 241 seconds, for under two cents. Across two revisions, 2 of 5 runs verified a patch on 9852 (`49de02d` 1 of 2, `e092c4d` 1 of 3). On open issue 10855, Foley verified a patch after a retake rejection. Total spend $3.58 of the $10 limit |
 | 2:40 | Census index, briefly; then the README on GitHub | The same pipeline on 50 real reports observed 5 failures in its first pass and 11 after its rerun, and kept no test in either. Checked by Foley, not reviewed by a person. The repository is github.com/1wgrumph/foley. `npm run demo:offline` runs the whole loop, fix and retake included, with no key |
 
 These are recorded runs, not live.

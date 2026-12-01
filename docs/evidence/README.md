@@ -13,11 +13,7 @@ was copied unchanged from the stored run folders on the i7, and
 2026-12-01, `live-2026-12-01.json` was added unchanged from the run folders
 on the i7 for the final-code runs (9852 runs 43 to 45 and census tries 1 to 4
 for 10855 and 9049), `spend-summary.json` was refreshed for their ledger
-total, and runs 43 to 45 were appended to `9852-repeats.txt`. The refreshed
-`spend-summary.json` updates only `settled` and `total` to the ledger values
-in `live-2026-12-01.json`; its `per_stage` split still reflects the state
-before those runs, because the evidence file carries run totals without a
-stage split.
+total, and runs 43 to 45 were appended to `9852-repeats.txt`.
 
 | File | Copied from | Holds |
 | --- | --- | --- |

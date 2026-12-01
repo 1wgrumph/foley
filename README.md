@@ -23,7 +23,7 @@ commits, with no human edit of its output.
 | Patch out | Ember's patch adds an early return to `actionToggleEraserTool`'s `perform` in `packages/excalidraw/actions/actionCanvas.tsx` while `appState.multiElement` is set. Foley kept it (`patch_verified`): the kept test passed twice with it, the nearby action tests still passed, and the retake on the patched build showed `line`, not `eraser` (`failure_gone`). The upstream fix (`cce5001`) changes the same action's `keyTest` instead: same action and file, different guard | [`trace/9852/replies.json`](trace/9852/replies.json) `fix`; `out/demo/9852-fix-retake/fix/patch.diff` beside `fix/upstream.diff` |
 | Pipeline time | 241 s | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt) run 31 |
 | Cost | $0.017368 for 15 model calls: Watch $0.005953 (2 calls), reproduction $0.002990 (5), proof $0.003275 (1), fix $0.005150 (7) | [`trace/9852/calls.json`](trace/9852/calls.json), [`trace/9852/summary.json`](trace/9852/summary.json) |
-| Repeat rate, unchanged code | On the final retake code, 9852 verified 2 of 5 runs (`49de02d`: runs 41–42; `e092c4d`: runs 43–45; verified runs 42 and 44, both retake `failure_gone`); runs 37 and 38 reached a proof but both patches were rejected by a retake defect fixed in PR #6. Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
+| Repeat rate, two revisions | Across two revisions, 9852 verified 2 of 5 runs (`49de02d`: 1 of 2, runs 41–42, run 42 verified; `e092c4d`: 1 of 3, runs 43–45, run 44 verified, both retake `failure_gone`); runs 37 and 38 reached a proof but both patches were rejected by a retake defect fixed in PR #6. Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
 
 This is run 31 of issue 9852, made on 2026-11-30 on code head `f904792`. It
 replaces run 24 (2026-11-25, proof only) as the demo run. The pair runs are
@@ -166,7 +166,7 @@ Sources: [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
 
 ### Repeatability of 9852
 
-Each row is repeat runs of `foley run --pair 9852` on unchanged product code.
+Each row is repeat runs of `foley run --pair 9852` on unchanged product code, except the last row, which spans two revisions (`49de02d` and `e092c4d`).
 
 | Code | Runs verified | Cost per run | Pipeline time per run |
 | --- | --- | --- | --- |
@@ -174,11 +174,11 @@ Each row is repeat runs of `foley run --pair 9852` on unchanged product code.
 | After the review repair (`2e1fece`, `1e1a018`) | 6 of 10 | $0.004165 to $0.011802 verified; $0.013028 to $0.035714 missed | 65 to 107 s verified; 71 to 231 s missed |
 | Commit `17791cf`, before the repair | 5 of 5 as recorded | $0.005059 to $0.007482 | 59 to 76 s |
 | Commit `00e38f7`, before the repair | 3 of 5 as recorded | $0.013285 to $0.031716 | 111 to 182 s |
-| On the final retake code (runs 41 to 45) | 2 of 5 verified a patch (runs 42 and 44) | $0.014918 to $0.018453 verified; $0.017223 to $0.025347 missed or rejected | 143 to 250 s verified; 110 to 196 s missed or rejected |
+| Across two revisions (runs 41 to 45: `49de02d` 1 of 2, `e092c4d` 1 of 3) | 2 of 5 verified a patch (run 42 on `49de02d`, run 44 on `e092c4d`) | $0.014918 to $0.018453 verified; $0.017223 to $0.025347 missed or rejected | 143 to 250 s verified; 110 to 196 s missed or rejected |
 
 - The wave-5 row is runs 30 to 36, the merged-code runs 37 to 40 are detailed
   in [Fix and Retake](#fix-and-retake-9852-wave-5) above, and the
-  final-code row (runs 41 to 45) is the current number: on `main` `49de02d`
+  two-revision row (runs 41 to 45) is the current number: on `main` `49de02d`
   run 41 missed (`fixed_build_conflict`) and run 42 verified
   (`failure_gone`); on `e092c4d` (after PRs #9 to #11) run 43 was
   `failure_observed`, run 44 verified a patch (retake `failure_gone`) and
@@ -325,8 +325,8 @@ more times on `main` `e092c4d` (after PRs #9 to #11): run 43 was
 `failure_observed` (Ember's test did not show the failure, $0.024104,
 178 s); run 44 verified a patch (retake `failure_gone`, $0.014918, 143 s);
 run 45 reached a proof and was rejected (`invalid_patch`, $0.017223,
-110 s). On the final retake code, 9852 now has 2 verified of 5 runs
-(`49de02d`: runs 41 to 42; `e092c4d`: runs 43 to 45).
+110 s). Across two revisions, 9852 now has 2 verified of 5 runs
+(`49de02d`: 1 of 2, runs 41 to 42; `e092c4d`: 1 of 3, runs 43 to 45).
 
 Census issues 10855 and 9049 ran 4 tries each on the PR #12 head `3fc514d`
 (rejected retakes kept under `fix/rejected/<n>/` and shown on the replay
@@ -569,8 +569,10 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":3575639,"booked":0,"total":3575639,"per_stage":{"probe":5606,"watch":1273652,"repro":1692340,"prove":342957,"fix":105431}}
+{"baseline":0,"settled":3575639,"booked":0,"total":3575639,"per_stage":{"probe":5606,"watch":1296480,"repro":1704673,"prove":376620,"fix":177962}}
 ```
+
+The `per_stage` values do not sum to the total by 14,298 µUSD, a difference present in every earlier output.
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
 census and `eval` for the held-out set. Exit codes: 0 success or verified
