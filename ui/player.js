@@ -619,6 +619,75 @@ function retakePanel({ run, fix }) {
 		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(value ?? "unavailable")}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
 }
 
+function rejectedPanel({ run, fix }) {
+	const section = byId("retake-rejected");
+	if (!section) return;
+	let rejected = list(fix?.rejected);
+	if (!rejected.length)
+		rejected = list(fix?.rejected_retakes).filter(
+			(r) =>
+				r?.status === "shows_failure" || r?.reason === "retake_shows_failure",
+		);
+	if (!rejected.length)
+		rejected = list(fix?.turns)
+			.filter(
+				(t) =>
+					(t?.reason === "retake_shows_failure" ||
+						t?.retake?.status === "shows_failure") &&
+					t?.retake?.video,
+			)
+			.map((t) => ({
+				video: t.retake.video,
+				replay: t.retake.replay,
+				screenshots: t.retake.screenshots ?? [],
+				status: t.retake.status,
+				predicate_value: t.retake.value,
+				nearby_files: list(t.nearby?.files).length,
+				files: list(t.files),
+			}));
+	section.hidden = !rejected.length;
+	if (!rejected.length) return;
+	const last = rejected.at(-1);
+	byId("retake-rejected-count").textContent =
+		rejected.length > 1
+			? `${rejected.length} patches rejected by the retake`
+			: "";
+	retakeVideo(
+		"retake-rejected-before",
+		asset(run.recording),
+		"Reporter recording on the bug build",
+	);
+	const poster = asset((last.screenshots ?? [])[0]);
+	retakeVideo(
+		"retake-rejected-after",
+		asset(last.video),
+		"Foley's rejected retake of the same steps on the patched build",
+		poster,
+	);
+	byId("retake-rejected-tag").textContent = "Patched build · failure shown";
+	const shown = (v) => (typeof v === "string" ? v : JSON.stringify(v));
+	const expected = run.predicate
+		? shown(run.predicate.expected)
+		: "unavailable";
+	const observed = run.predicate
+		? shown(run.predicate.observed)
+		: "unavailable";
+	byId("retake-rejected-note").textContent =
+		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(last.predicate_value ?? observed)}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+	const n = Number.isSafeInteger(last.nearby_files) ? last.nearby_files : 0;
+	const files = list(last.files);
+	byId("retake-rejected-details").replaceChildren(
+		pair("Expected", expected),
+		pair("Failure value", observed),
+		element(
+			"p",
+			`The kept test passed twice and ${n} nearby test files passed; the retake still showed the failure, so Foley rejected the patch`,
+			"muted",
+		),
+		...files.map((file) => element("p", file, "evidence-line")),
+	);
+}
+
 byId("play-both").addEventListener("click", () => {
 	for (const media of document.querySelectorAll(".retake video")) {
 		media.currentTime = 0;
@@ -668,6 +737,7 @@ function draw(data) {
 	evidence(data);
 	fixPanel(data);
 	retakePanel(data);
+	rejectedPanel(data);
 	const index = follow
 		? latestCapture()
 		: moments.findIndex(

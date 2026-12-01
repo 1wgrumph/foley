@@ -217,7 +217,10 @@ test("TC-FIX-4", { timeout: 240000 }, async () => {
 			assert.match(sent(server, 1), /retake_shows_failure/);
 			// Rejected retakes are evidence: kept under fix/rejected/<patchRound>/.
 			assert.equal(result.rounds[0].retake.video, "fix/rejected/1/retake.webm");
-			assert.equal(result.rounds[0].retake.replay, "fix/rejected/1/replay.json");
+			assert.equal(
+				result.rounds[0].retake.replay,
+				"fix/rejected/1/replay.json",
+			);
 			assert.ok(result.rounds[0].retake.screenshots.length > 0);
 			assert.ok(
 				result.rounds[0].retake.screenshots.every((s) =>
@@ -225,7 +228,10 @@ test("TC-FIX-4", { timeout: 240000 }, async () => {
 				),
 			);
 			assert.equal(result.rounds[2].retake.video, "fix/rejected/3/retake.webm");
-			assert.equal(result.rounds[2].retake.replay, "fix/rejected/3/replay.json");
+			assert.equal(
+				result.rounds[2].retake.replay,
+				"fix/rejected/3/replay.json",
+			);
 			assert.ok(result.rounds[2].retake.screenshots.length > 0);
 			assert.ok(
 				result.rounds[2].retake.screenshots.every((s) =>
@@ -1152,44 +1158,50 @@ test("TC-FIX-11/rejected-alone", { timeout: 240000 }, async () => {
 		summary: "Edit a test file",
 		edits: [{ file: "logic.test.mjs", search: "archives", replace: "x" }],
 	});
-	await fixScenario([pageStillFails, invalid, invalid], (result, { runDir }) => {
-		assert.equal(result.status, "patch_rejected");
-		assert.equal(result.rounds[0].reason, "retake_shows_failure");
-		assert.equal(result.rounds[0].retake.status, "shows_failure");
-		assert.equal(result.rounds[0].retake.predicate_value, "Not archived");
-		assert.equal(result.rounds[0].retake.video, "fix/rejected/1/retake.webm");
-		assert.equal(result.rounds[0].retake.replay, "fix/rejected/1/replay.json");
-		assert.ok(result.rounds[0].retake.screenshots.length > 0);
-		assert.ok(
-			result.rounds[0].retake.screenshots.every((s) =>
-				s.startsWith("fix/rejected/1/"),
-			),
-		);
-		for (const path of [
-			result.rounds[0].retake.video,
-			result.rounds[0].retake.replay,
-			...result.rounds[0].retake.screenshots,
-		]) {
-			assert.ok(
-				existsSync(join(runDir, path)),
-				`rejected path ${path} is missing`,
+	await fixScenario(
+		[pageStillFails, invalid, invalid],
+		(result, { runDir }) => {
+			assert.equal(result.status, "patch_rejected");
+			assert.equal(result.rounds[0].reason, "retake_shows_failure");
+			assert.equal(result.rounds[0].retake.status, "shows_failure");
+			assert.equal(result.rounds[0].retake.predicate_value, "Not archived");
+			assert.equal(result.rounds[0].retake.video, "fix/rejected/1/retake.webm");
+			assert.equal(
+				result.rounds[0].retake.replay,
+				"fix/rejected/1/replay.json",
 			);
-			assert.ok(statSync(join(runDir, path)).size > 0);
-		}
-		const record = readJson(join(runDir, "fix.json"));
-		for (const round of record.rounds) {
-			if (!round.retake?.video) continue;
+			assert.ok(result.rounds[0].retake.screenshots.length > 0);
+			assert.ok(
+				result.rounds[0].retake.screenshots.every((s) =>
+					s.startsWith("fix/rejected/1/"),
+				),
+			);
 			for (const path of [
-				round.retake.video,
-				round.retake.replay,
-				...round.retake.screenshots,
-			])
+				result.rounds[0].retake.video,
+				result.rounds[0].retake.replay,
+				...result.rounds[0].retake.screenshots,
+			]) {
 				assert.ok(
 					existsSync(join(runDir, path)),
-					`every recorded path must exist: ${path}`,
+					`rejected path ${path} is missing`,
 				);
-		}
-	});
+				assert.ok(statSync(join(runDir, path)).size > 0);
+			}
+			const record = readJson(join(runDir, "fix.json"));
+			for (const round of record.rounds) {
+				if (!round.retake?.video) continue;
+				for (const path of [
+					round.retake.video,
+					round.retake.replay,
+					...round.retake.screenshots,
+				])
+					assert.ok(
+						existsSync(join(runDir, path)),
+						`every recorded path must exist: ${path}`,
+					);
+			}
+		},
+	);
 });
 
 test("TC-FIX-11/rejected-then-accepted", { timeout: 240000 }, async () => {

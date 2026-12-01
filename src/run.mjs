@@ -890,6 +890,28 @@ export function pageBuildOf(o) {
 // What run.json keeps of fix.json: the outcome and the paths of its files.
 function fixSummary(result) {
 	const retake = result.retake;
+	const rejected = [];
+	let patchIndex = 0;
+	for (const round of result.rounds ?? []) {
+		if (round.kind !== "patch") continue;
+		patchIndex++;
+		if (
+			round.retake?.video &&
+			["shows_failure", "inconclusive"].includes(round.retake.status)
+		)
+			rejected.push({
+				round: patchIndex,
+				status: round.retake.status,
+				video: round.retake.video,
+				replay: round.retake.replay,
+				screenshots: round.retake.screenshots ?? [],
+				...(round.retake.predicate_value !== undefined && {
+					predicate_value: round.retake.predicate_value,
+				}),
+				nearby_files: round.nearby?.files?.length ?? 0,
+				files: round.files ?? [],
+			});
+	}
 	return {
 		status: result.status,
 		...(result.reason && { reason: result.reason }),
@@ -908,6 +930,7 @@ function fixSummary(result) {
 				screenshots: retake.screenshots,
 			},
 		}),
+		...(rejected.length && { rejected_retakes: rejected }),
 	};
 }
 

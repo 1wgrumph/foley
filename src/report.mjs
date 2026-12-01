@@ -39,8 +39,31 @@ const stageCost = (run, stage) =>
 async function patch(run, runDir) {
 	const f = run.fix;
 	if (!f) return [];
-	if (f.status !== "patch_verified")
-		return ["", "## Patch", `none kept (${code(f.reason ?? f.status)})`];
+	if (f.status !== "patch_verified") {
+		let rejected = 0;
+		try {
+			const record = JSON.parse(
+				await readFile(join(runDir, "fix.json"), "utf8"),
+			);
+			rejected = (record?.rounds ?? []).filter(
+				(r) =>
+					r?.reason === "retake_shows_failure" ||
+					r?.reason === "retake_inconclusive",
+			).length;
+		} catch {
+			rejected = 0;
+		}
+		if (rejected === 0 && Array.isArray(f.rejected_retakes))
+			rejected = f.rejected_retakes.length;
+		const retakeNote = rejected
+			? ` The retake rejected ${rejected} patch${rejected === 1 ? "" : "es"} that passed the kept test and nearby tests but still showed the failure.`
+			: "";
+		return [
+			"",
+			"## Patch",
+			`none kept (${code(f.reason ?? f.status)})${retakeNote}`,
+		];
+	}
 	const record = JSON.parse(await readFile(join(runDir, "fix.json"), "utf8"));
 	const nearby = record.rounds.at(-1).nearby.files.length;
 	const retake = f.retake

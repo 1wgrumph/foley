@@ -90,6 +90,7 @@ demo writes the same files to `out/demo-offline/out/runs/1/`.
 | `fix/patch.diff` | `src/fix.mjs` | Ember's accepted patch as a unified diff |
 | `fix/upstream.diff` | `src/fix.mjs` | With a fixed build: the fixed build's change to the same files (for a pair, the upstream fix commit) |
 | `fix/retake/` | `src/fix.mjs`, `src/repro.mjs` | The retake on the patched page: `replay.json`, `screenshots/` and `retake.webm` |
+| `fix/rejected/<n>/` | `src/fix.mjs`, `src/repro.mjs` | Rejected retakes that ran and rejected the patch (`shows_failure`, `inconclusive`) on the patched page, one folder per patch round: `replay.json`, `screenshots/` and `retake.webm` |
 | `fixed-check/` | `src/run.mjs` | Pair runs only: the reproducing actions replayed on the fixed build, with no model call |
 | `comment.md` | `src/report.mjs` | Draft comment: steps, anchors, test, patch, verdict, cost |
 | `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost. `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |

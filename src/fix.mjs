@@ -715,6 +715,30 @@ const feedback = (round) => {
 	});
 };
 
+// A rejected retake is evidence: move its folder to fix/rejected/<n> and
+// rewrite the round's paths so every recorded path exists. Only retakes that
+// ran and recorded a video (shows_failure, inconclusive) are archived; other
+// typed rejections record no paths.
+async function archiveRejected(ctx, round, patchIndex) {
+	const retake = round?.retake;
+	if (!retake?.video) return;
+	if (!["shows_failure", "inconclusive"].includes(retake.status)) return;
+	const from = join(ctx.runDir, RETAKE_DIR);
+	const rejectedRoot = join(ctx.runDir, "fix", "rejected");
+	await mkdir(rejectedRoot, { recursive: true });
+	const to = join(rejectedRoot, String(patchIndex));
+	await rm(to, { recursive: true, force: true });
+	await rename(from, to);
+	const prefix = `fix/rejected/${patchIndex}`;
+	retake.video = `${prefix}/${RETAKE_VIDEO}`;
+	retake.replay = `${prefix}/replay.json`;
+	retake.screenshots = (retake.screenshots ?? []).map((s) =>
+		s.startsWith(`${RETAKE_DIR}/`)
+			? `${prefix}${s.slice(RETAKE_DIR.length)}`
+			: s,
+	);
+}
+
 // One reply: a grep or read is answered while turns are left; after the tool
 // budget is spent it is a reminder (up to MAX_REMINDERS) without counting as
 // a patch round, and only after the reminders are spent does a further grep
@@ -748,6 +772,7 @@ async function answer(ctx, output, state) {
 				...(patch.edit && { edit: patch.edit }),
 			}
 		: await verify(ctx, patch);
+	if (!patch.rule) await archiveRejected(ctx, round, state.patches);
 	return { round, patch, back: feedback(round) };
 }
 
@@ -779,8 +804,19 @@ async function turns(ctx, call, messages) {
 }
 
 // The outcome of the turns: a verified patch with its files, or the reason
-// none was kept (and no fix files are left).
+// none was kept. Rejected retakes under fix/rejected/ are evidence and stay;
+// only the other fix files are removed.
 async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
+	const clearFix = async () => {
+		const fixDir = join(ctx.runDir, "fix");
+		if (!existsSync(join(fixDir, "rejected"))) {
+			await rm(fixDir, { recursive: true, force: true });
+			return;
+		}
+		await rm(join(fixDir, "retake"), { recursive: true, force: true });
+		await rm(join(fixDir, "patch.diff"), { force: true });
+		await rm(join(fixDir, "upstream.diff"), { force: true });
+	};
 	if (patch) {
 		const kept = await keep(ctx, patch);
 		if (kept)
@@ -792,10 +828,10 @@ async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
 				fixed_build: fixedBuild,
 				retake: rounds.at(-1).retake,
 			};
-		await rm(join(ctx.runDir, "fix"), { recursive: true, force: true });
+		await clearFix();
 		return { status: "patch_rejected", reason: "credential_shape" };
 	}
-	await rm(join(ctx.runDir, "fix"), { recursive: true, force: true });
+	await clearFix();
 	const last = rounds.findLast((r) => r.kind === "patch");
 	return {
 		status: "patch_rejected",
@@ -807,10 +843,13 @@ async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
  * The fix stage. Inputs: the reproducing steps, the predicate, locate's
  * anchors, the kept test's code and its failing bug-build output. Writes
  * fix.json and, for an accepted patch, fix/patch.diff, fix/upstream.diff (with
- * a fixed build) and the retake under fix/retake/. Status patch_verified,
- * patch_rejected (with a reason) or refused_isolation. baselineEvents are
- * the original reproduction's events: an actionless blocked event in the
- * retake is incidental only when they record the same reason and detail.
+ * a fixed build) and the retake under fix/retake/. Retakes that ran and
+ * rejected the patch (shows_failure, inconclusive) are kept under
+ * fix/rejected/<patchRound>/, including when no patch is kept. Status
+ * patch_verified, patch_rejected (with a reason) or refused_isolation.
+ * baselineEvents are the original reproduction's events: an actionless
+ * blocked event in the retake is incidental only when they record the same
+ * reason and detail.
  */
 export async function fix(
 	{ steps, predicate, anchors, test, bugOutput },

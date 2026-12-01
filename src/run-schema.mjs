@@ -217,6 +217,13 @@ const validRetake = (r) =>
 	insideRun(r.video) &&
 	insideRun(r.replay) &&
 	paths(r.screenshots);
+const RETAKE_REJECTED_STATUSES = new Set(["shows_failure", "inconclusive"]);
+const validRejectedRetake = (r) =>
+	isObject(r) &&
+	RETAKE_REJECTED_STATUSES.has(r.status) &&
+	insideRun(r.video) &&
+	insideRun(r.replay) &&
+	paths(r.screenshots);
 function validFix(f) {
 	return (
 		isObject(f) &&
@@ -228,6 +235,10 @@ function validFix(f) {
 		optional(f.upstream, insideRun) &&
 		optional(f.files, paths) &&
 		optional(f.retake, validRetake) &&
+		optional(
+			f.rejected_retakes,
+			(v) => Array.isArray(v) && v.length <= 3 && v.every(validRejectedRetake),
+		) &&
 		(f.status !== "patch_verified" ||
 			(insideRun(f.patch) &&
 				Array.isArray(f.files) &&
@@ -249,6 +260,11 @@ export const fixArtifacts = (fix) =>
 				fix.retake?.video,
 				fix.retake?.replay,
 				...(fix.retake?.screenshots ?? []),
+				...(fix.rejected_retakes ?? []).flatMap((r) => [
+					r?.video,
+					r?.replay,
+					...(r?.screenshots ?? []),
+				]),
 			].filter(Boolean)
 		: [];
 

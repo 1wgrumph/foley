@@ -554,6 +554,7 @@ test("TC-FIX-11/rejected-ui", { timeout: 240000 }, async () => {
 				rejected_retakes: [
 					{
 						round: 1,
+						status: "shows_failure",
 						video: "fix/rejected/1/retake.webm",
 						replay: "fix/rejected/1/replay.json",
 						screenshots: ["fix/rejected/1/screenshots/001.png"],
@@ -617,10 +618,7 @@ test("TC-FIX-11/rejected-ui", { timeout: 240000 }, async () => {
 					"The kept test passed twice and 1 nearby test files passed; the retake still showed the failure, so Foley rejected the patch",
 					"logic.mjs",
 				])
-					assert.ok(
-						text.includes(shown),
-						`Rejected section lacks ${shown}`,
-					);
+					assert.ok(text.includes(shown), `Rejected section lacks ${shown}`);
 				assert.equal(
 					await section.locator("video").count(),
 					2,

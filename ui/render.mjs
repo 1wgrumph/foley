@@ -113,6 +113,34 @@ const mediaPaths = (run) =>
 		].filter(Boolean),
 	);
 
+// Rejected retakes that show the failure, from the run summary and fix.json.
+// Both sources are read so a run renders even when only one was updated.
+function rejectedPaths(run, fixRecord) {
+	const paths = [];
+	const seen = new Set();
+	const add = (video, screenshots) => {
+		if (video && !seen.has(video)) {
+			seen.add(video);
+			paths.push(video);
+		}
+		for (const s of screenshots ?? [])
+			if (s && !seen.has(s)) {
+				seen.add(s);
+				paths.push(s);
+			}
+	};
+	for (const r of run.fix?.rejected_retakes ?? [])
+		if (r?.status === "shows_failure" || r?.reason === "retake_shows_failure")
+			add(r.video, r.screenshots);
+	for (const r of fixRecord?.rounds ?? [])
+		if (
+			r?.reason === "retake_shows_failure" ||
+			r?.retake?.status === "shows_failure"
+		)
+			add(r.retake?.video, r.retake?.screenshots);
+	return paths.filter(Boolean);
+}
+
 // Run folders may also come from disk, so the display boundary checks again.
 
 export async function snapshot(root, inline) {
@@ -126,14 +154,19 @@ export async function snapshot(root, inline) {
 		)
 			throw new Error("Invalid action explanation");
 	}
-	const [proof, replay, census, source] = await Promise.all([
+	const [proof, replay, census, source, fixText] = await Promise.all([
 		optional(root, "proof.json"),
 		optional(root, "replay.json"),
 		optional(root, "census.json"),
 		run.test?.path ? optional(root, run.test.path) : null,
+		optional(root, "fix.json"),
 	]);
+	const fixRecord = fixText === null ? null : JSON.parse(fixText);
 	const assets = Object.create(null);
-	for (const name of mediaPaths(run)) {
+	for (const name of new Set([
+		...mediaPaths(run),
+		...rejectedPaths(run, fixRecord),
+	])) {
 		if (!insideRun(name)) throw new Error("Invalid media path");
 		const type = mediaType(name);
 		if (!type) throw new Error("Unsupported media type");
@@ -184,13 +217,42 @@ async function fixView(root, run) {
 		...(r.rule && { rule: r.rule }),
 		...(r.kept_test && { kept_test: r.kept_test }),
 		...(r.nearby && { nearby: r.nearby }),
+		...(r.files && { files: r.files }),
 		...(r.retake && {
-			retake: { status: r.retake.status, value: r.retake.predicate_value },
+			retake: {
+				status: r.retake.status,
+				value: r.retake.predicate_value,
+				video: r.retake.video,
+				replay: r.retake.replay,
+				screenshots: r.retake.screenshots,
+			},
 		}),
 	});
+	const fromFix = (record?.rounds ?? [])
+		.filter(
+			(r) =>
+				(r?.reason === "retake_shows_failure" ||
+					r?.retake?.status === "shows_failure") &&
+				r?.retake?.video,
+		)
+		.map((r) => ({
+			video: r.retake.video,
+			replay: r.retake.replay,
+			screenshots: r.retake.screenshots ?? [],
+			status: r.retake.status,
+			predicate_value: r.retake.predicate_value,
+			nearby_files: r.nearby?.files?.length ?? 0,
+			files: r.files ?? [],
+		}));
+	const fromRun = (run.fix.rejected_retakes ?? []).filter(
+		(r) =>
+			r?.status === "shows_failure" || r?.reason === "retake_shows_failure",
+	);
+	const rejected = fromFix.length ? fromFix : fromRun;
 	return {
 		...run.fix,
 		turns: (record?.rounds ?? []).map(round),
+		rejected,
 		fixed_build: record?.fixed_build ?? null,
 		patch_text: run.fix.patch
 			? shownDiff(await optional(root, run.fix.patch))
