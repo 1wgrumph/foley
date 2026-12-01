@@ -1249,3 +1249,141 @@ test("TC-FIX-11/rejected-then-accepted", { timeout: 240000 }, async () => {
 		},
 	);
 });
+
+test("TC-FIX-11/credential-after-accepted", { timeout: 240000 }, async () => {
+	// An accepted retake whose patch diff carries a credential shape is not
+	// kept. The accepted retake must not leave dangling paths in fix.json.
+	const fix = await product("src/fix.mjs", "fix");
+	await temporary((root) =>
+		withEmber(root, [modelReply(rightFix)], async ({ callEmber }) => {
+			const runDir = join(root, "run");
+			mkdirSync(runDir);
+			const { target, revision } = pinFixture(root);
+			const credential = ["ghp_", "A".repeat(24)].join("");
+			const logic = readFileSync(join(target, "logic.mjs"), "utf8");
+			writeFileSync(
+				join(target, "logic.mjs"),
+				logic.replace(archiveSearch, `${archiveSearch}\n\t// ${credential}`),
+			);
+			const git = (...args) =>
+				execFileSync("git", ["-C", target, ...args], {
+					encoding: "utf8",
+					env: localEnv({
+						GIT_CONFIG_NOSYSTEM: "1",
+						GIT_CONFIG_GLOBAL: "/dev/null",
+						GIT_AUTHOR_NAME: "Fixture",
+						GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+						GIT_COMMITTER_NAME: "Fixture",
+						GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+					}),
+				}).trim();
+			git("add", "logic.mjs");
+			git("commit", "-qm", "Add credential-shaped debug line");
+			const current = git("rev-parse", "HEAD");
+			const fixed = pinFixture(root, "app-fixed");
+			const result = await fix(
+				{
+					steps: archive.steps,
+					predicate: archive.predicate,
+					anchors: [],
+					test: proofCode,
+					bugOutput,
+				},
+				{
+					runDir,
+					targetDir: target,
+					targetRevision: current,
+					fixedTargetDir: fixed.target,
+					fixedBuild: { exitCode: 0 },
+					runner: "node-test",
+					callEmber,
+					caseId: "fix-test",
+					caseBudget: 100000,
+					timeoutMs: 15000,
+					memoryMiB: 64,
+					pageBuild: { pageDir: target },
+				},
+			);
+			assert.equal(result.status, "patch_rejected");
+			assert.equal(result.reason, "credential_shape");
+			const record = readJson(join(runDir, "fix.json"));
+			for (const round of record.rounds) {
+				if (!round.retake?.video) continue;
+				for (const path of [
+					round.retake.video,
+					round.retake.replay,
+					...round.retake.screenshots,
+				])
+					assert.ok(
+						existsSync(join(runDir, path)),
+						`every recorded path must exist after credential_shape: ${path}`,
+					);
+			}
+		}),
+	);
+});
+
+test("TC-FIX-11/report-split", { timeout: 60000 }, async () => {
+	// Inconclusive retakes must not be counted as still showing the failure.
+	const report = await product("src/report.mjs", "report");
+	await temporary(async (runDir) => {
+		const { writeJson, anchor } = await import("../support.mjs");
+		const run = {
+			schema: "foley.run/1",
+			issue: 1,
+			steps: archive.steps,
+			predicate: archive.predicate,
+			anchors: [anchor],
+			test: { path: "regression.test.mjs", verdict: "verified" },
+			verdict: "proof_verified",
+			cost_micro_usd: 152,
+			fix: {
+				status: "patch_rejected",
+				reason: "retake_inconclusive",
+				rounds: 2,
+			},
+		};
+		writeJson(join(runDir, "fix.json"), {
+			schema: "foley.fix/1",
+			status: "patch_rejected",
+			rounds: [
+				{
+					kind: "patch",
+					reason: "retake_shows_failure",
+					retake: {
+						status: "shows_failure",
+						predicate_value: "Not archived",
+					},
+				},
+				{
+					kind: "patch",
+					reason: "retake_inconclusive",
+					retake: {
+						status: "inconclusive",
+						predicate_value: "Archived",
+					},
+				},
+			],
+		});
+		await report(run, { runDir });
+		const draft = readFileSync(join(runDir, "comment.md"), "utf8");
+		assert.ok(
+			draft.includes("still showed the failure"),
+			"shows_failure must be reported as still showed the failure",
+		);
+		assert.ok(
+			draft.includes("could not confirm the fix"),
+			"inconclusive must be reported as could not confirm the fix",
+		);
+		assert.match(draft, /1 patch.*still showed/, "shows count must be 1");
+		assert.match(
+			draft,
+			/1 patch.*could not confirm/,
+			"inconclusive count must be 1",
+		);
+		assert.ok(
+			!draft.match(/2 patches.*still showed/),
+			"inconclusive must not be counted as still showed",
+		);
+	});
+});
