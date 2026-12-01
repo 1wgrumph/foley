@@ -22,7 +22,7 @@ const media = new Map(
 		".gif": "image/gif",
 		".mp4": "video/mp4",
 		".webm": "video/webm",
-		".mov": "video/quicktime",
+		".mov": "video/mp4",
 	}),
 );
 
