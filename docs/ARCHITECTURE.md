@@ -86,7 +86,7 @@ demo writes the same files to `out/demo-offline/out/runs/1/`.
 | `proof.json` | `src/prove.mjs` | Test rounds, bug and fixed build results, rerun without the model, and the input rule an accepted test passed (`input_rule.refused_calls`) |
 | `regression.test.mjs` | `src/prove.mjs` | The accepted test, or the kept red test when there is no fixed build |
 | `regression.red.txt` | `src/prove.mjs` | Failing output of a kept red test (verdict `failing_test_no_control`) |
-| `fix.json` | `src/fix.mjs` | `foley.fix/1`: each fix-stage turn (grep, read or patch) with its checks, and for a kept patch its edits, file digests, code anchors and retake |
+| `fix.json` | `src/fix.mjs` | `foley.fix/1`: each fix-stage turn (grep, read, patch or reminder) with its checks, and for a kept patch its edits, file digests, code anchors and retake. Budget: at most 8 grep/read turns, at most 2 reminder turns after the tool budget (kind `reminder`, rule `tools_used`), at most 3 patch rounds (worst case 13 model turns) |
 | `fix/patch.diff` | `src/fix.mjs` | Ember's accepted patch as a unified diff |
 | `fix/upstream.diff` | `src/fix.mjs` | With a fixed build: the fixed build's change to the same files (for a pair, the upstream fix commit) |
 | `fix/retake/` | `src/fix.mjs`, `src/repro.mjs` | The retake on the patched page: `replay.json`, `screenshots/` and `retake.webm` |
