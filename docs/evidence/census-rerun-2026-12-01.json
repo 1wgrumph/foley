@@ -1,0 +1,597 @@
+{
+ "schema": "foley.census-rerun/1",
+ "date": "2026-12-01",
+ "observer": "orchestrator (Claude Code / Claude Opus 5.5) on the i7",
+ "target_revision": "eaa7fa32a6645ae9da57eda548e838d0e2a024a1",
+ "scope": "the 11 census issues that reached failure_observed in the first census run, rerun with foley backlog and the pair target profile (notes, refused_test_calls, 1024 MiB); no fixed build exists for open issues, so a kept test is failing_test_no_control and the fix stage has no fixed-build control",
+ "batch1": [
+  {
+   "issue": 12720,
+   "status": "failure_observed",
+   "cost_micro_usd": 61717
+  },
+  {
+   "issue": 10863,
+   "status": "attempted_miss",
+   "cost_micro_usd": 75932
+  },
+  {
+   "issue": 10855,
+   "status": "failing_test_no_control",
+   "cost_micro_usd": 81346
+  },
+  {
+   "issue": 10480,
+   "status": "attempted_miss",
+   "cost_micro_usd": 121340
+  },
+  {
+   "issue": 9815,
+   "status": "attempted_miss",
+   "cost_micro_usd": 66536
+  },
+  {
+   "issue": 9812,
+   "status": "attempted_miss",
+   "cost_micro_usd": 63317
+  },
+  {
+   "issue": 9782,
+   "status": "attempted_miss",
+   "cost_micro_usd": 72629
+  },
+  {
+   "issue": 9710,
+   "status": "attempted_miss",
+   "cost_micro_usd": 69751
+  },
+  {
+   "issue": 9509,
+   "status": "attempted_miss",
+   "cost_micro_usd": 76671
+  },
+  {
+   "issue": 9240,
+   "status": "failure_observed",
+   "cost_micro_usd": 45660
+  },
+  {
+   "issue": 9049,
+   "status": "failing_test_no_control",
+   "cost_micro_usd": 63082
+  }
+ ],
+ "repeat_runs_10855_9049": [
+  {
+   "issue": 10855,
+   "group": "batch 1, main 74a3405 (PR #7)",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "test_still_fails",
+   "cost_micro_usd": 18407,
+   "elapsed_ms": 73735,
+   "fix_rounds": [
+    {
+     "kind": "patch",
+     "reason": "malformed_output"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "appState",
+    "path": [
+     "activeTool",
+     "type"
+    ],
+    "expected": "hand",
+    "observed": "diamond"
+   }
+  },
+  {
+   "issue": 9049,
+   "group": "batch 1, main 74a3405 (PR #7)",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "invalid_patch",
+   "cost_micro_usd": 15022,
+   "elapsed_ms": 113194,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   }
+  },
+  {
+   "issue": 10855,
+   "group": "retry 1, main 74a3405",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "invalid_patch",
+   "cost_micro_usd": 19863,
+   "elapsed_ms": 172500,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "retake_shows_failure"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "appState",
+    "path": [
+     "activeTool",
+     "type"
+    ],
+    "expected": "hand",
+    "observed": "diamond"
+   }
+  },
+  {
+   "issue": 9049,
+   "group": "retry 1, main 74a3405",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "invalid_patch",
+   "cost_micro_usd": 24360,
+   "elapsed_ms": 163045,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   }
+  },
+  {
+   "issue": 10855,
+   "group": "retry 2, main 74a3405",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "test_still_fails",
+   "cost_micro_usd": 13813,
+   "elapsed_ms": 95211,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "search_not_unique"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "appState",
+    "path": [
+     "activeTool",
+     "type"
+    ],
+    "expected": "hand",
+    "observed": "diamond"
+   }
+  },
+  {
+   "issue": 9049,
+   "group": "retry 2, main 74a3405",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "invalid_patch",
+   "cost_micro_usd": 20718,
+   "elapsed_ms": 128313,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "search_not_unique"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "search_not_unique"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   }
+  },
+  {
+   "issue": 10855,
+   "group": "after PR #10, main 0684244",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "retake_shows_failure",
+   "cost_micro_usd": 51037,
+   "elapsed_ms": 483921,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "reminder",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "retake_shows_failure"
+    },
+    {
+     "kind": "patch",
+     "reason": "retake_shows_failure"
+    },
+    {
+     "kind": "reminder",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "retake_shows_failure"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "appState",
+    "path": [
+     "activeTool",
+     "type"
+    ],
+    "expected": "hand",
+    "observed": "diamond"
+   }
+  },
+  {
+   "issue": 9049,
+   "group": "after PR #10, main 0684244",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "invalid_patch",
+   "cost_micro_usd": 23059,
+   "elapsed_ms": 108041,
+   "fix_rounds": [
+    {
+     "kind": "patch",
+     "reason": "malformed_output"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "reminder",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "reminder",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "search_not_unique"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   }
+  },
+  {
+   "issue": 10855,
+   "group": "after PR #10, main 0684244",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "budget_refused",
+   "cost_micro_usd": 24430,
+   "elapsed_ms": 82953,
+   "fix_rounds": [
+    {
+     "kind": "patch",
+     "reason": "malformed_output"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "appState",
+    "path": [
+     "activeTool",
+     "type"
+    ],
+    "expected": "hand",
+    "observed": "diamond"
+   }
+  },
+  {
+   "issue": 9049,
+   "group": "after PR #10, main 0684244",
+   "verdict": "failing_test_no_control",
+   "fix_status": "patch_rejected",
+   "fix_reason": "test_still_fails",
+   "cost_micro_usd": 17634,
+   "elapsed_ms": 159080,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "reminder",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "reminder",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch",
+     "rule": "tools_used"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    }
+   ],
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   }
+  }
+ ],
+ "ledger_total_before": 2949593,
+ "ledger_total_after": 3434284,
+ "cost_micro_usd": 484691
+}

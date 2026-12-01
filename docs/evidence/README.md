@@ -7,7 +7,9 @@ reporters' recordings. Each file was copied unchanged on 2026-11-25, except
 written by hand from the stored run folders. On 2026-11-30,
 `9852-core-proof.json` and `spend-summary.json` were refreshed for wave 5,
 and runs 30 to 36 were appended to `9852-repeats.txt` for wave 5 and runs
-37 to 42 for the merged code.
+37 to 42 for the merged code. On 2026-12-01, `census-rerun-2026-12-01.json`
+was copied unchanged from the stored run folders on the i7, and
+`spend-summary.json` was refreshed for the census rerun.
 
 | File | Copied from | Holds |
 | --- | --- | --- |
@@ -19,4 +21,5 @@ and runs 30 to 36 were appended to `9852-repeats.txt` for wave 5 and runs
 | `heldout-run2-report.json` | `out/eval/run2/eval-report.json` | Held-out diagnostic rerun, commit `17791cf`, not blind. Its costs add the blind run's spend for each issue; `top1` and `top5` as above |
 | `census-summary.json` | `out/backlog/summary.json` | Census status counts, rerun and first run |
 | `census-rows.json` | `out/backlog/rows.json` | One row per census issue: status, first-run status, set, cost and reason |
+| `census-rerun-2026-12-01.json` | Stored run folders on the i7 (2026-12-01 census rerun with the target profile) | Batch-1 results for the 11 first-census `failure_observed` issues and repeats of 10855 and 9049, with predicates, fix rounds and ledger totals |
 | `spend-summary.json` | `out/spend-summary.json`, written by `node bin/foley.mjs spend` | Ledger total and spend per stage |
