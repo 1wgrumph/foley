@@ -908,6 +908,10 @@ function fixSummary(result) {
 				...(round.retake.predicate_value !== undefined && {
 					predicate_value: round.retake.predicate_value,
 				}),
+				...(round.retake.predicate_available !== undefined && {
+					predicate_available: round.retake.predicate_available,
+				}),
+				...(round.retake.observed_before && { observed_before: true }),
 				nearby_files: round.nearby?.files?.length ?? 0,
 				files: round.files ?? [],
 			});

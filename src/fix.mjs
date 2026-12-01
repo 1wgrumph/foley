@@ -532,6 +532,7 @@ async function retake(ctx, files, dir) {
 			status,
 			predicate_available: available,
 			...(available && { predicate_value: raw }),
+			...(last?.observed_before && { observed_before: true }),
 			video: `${RETAKE_DIR}/${RETAKE_VIDEO}`,
 			replay: `${RETAKE_DIR}/replay.json`,
 			screenshots: replay.screenshots.map((s) => `${RETAKE_DIR}/${s.path}`),
@@ -828,6 +829,16 @@ async function outcome(ctx, { rounds, patch, stop }, fixedBuild) {
 				fixed_build: fixedBuild,
 				retake: rounds.at(-1).retake,
 			};
+		// keep() refused for credential_shape after an accepted retake.
+		// The retake under fix/retake/ is about to be deleted; its references
+		// must not dangle in fix.json.
+		const lastPatch = rounds.findLast((r) => r.kind === "patch");
+		if (lastPatch?.retake?.video?.startsWith(`${RETAKE_DIR}/`)) {
+			lastPatch.retake = {
+				status: lastPatch.retake.status,
+				predicate_available: lastPatch.retake.predicate_available,
+			};
+		}
 		await clearFix();
 		return { status: "patch_rejected", reason: "credential_shape" };
 	}

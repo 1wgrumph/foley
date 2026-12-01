@@ -260,11 +260,9 @@ export const fixArtifacts = (fix) =>
 				fix.retake?.video,
 				fix.retake?.replay,
 				...(fix.retake?.screenshots ?? []),
-				...(fix.rejected_retakes ?? []).flatMap((r) => [
-					r?.video,
-					r?.replay,
-					...(r?.screenshots ?? []),
-				]),
+				...(Array.isArray(fix.rejected_retakes) ? fix.rejected_retakes : []).flatMap(
+					(r) => [r?.video, r?.replay, ...(r?.screenshots ?? [])],
+				),
 			].filter(Boolean)
 		: [];
 
@@ -623,6 +621,9 @@ export async function checkCoreProof(runDir) {
 		JSON.stringify(proof.pair ?? null) !== JSON.stringify(run?.pair ?? null)
 	)
 		return { status: "invalid" };
+	// Validate the run document before inventory construction: a malformed
+	// rejected_retakes must be a typed invalid, not a thrown error.
+	if (!validateRun(run)) return { status: "invalid" };
 	const root = await realpath(runDir);
 	const traced = new Map(events.map((e) => [e.path, e.sha256]));
 	for (const [path, digest] of entries) {

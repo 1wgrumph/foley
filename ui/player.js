@@ -626,25 +626,38 @@ function rejectedPanel({ run, fix }) {
 	if (!rejected.length)
 		rejected = list(fix?.rejected_retakes).filter(
 			(r) =>
-				r?.status === "shows_failure" || r?.reason === "retake_shows_failure",
+				(r?.status === "shows_failure" ||
+					r?.reason === "retake_shows_failure") &&
+				typeof r.video === "string" &&
+				Number.isSafeInteger(r.round) &&
+				r.video.startsWith(`fix/rejected/${r.round}/`),
 		);
-	if (!rejected.length)
-		rejected = list(fix?.turns)
-			.filter(
-				(t) =>
-					(t?.reason === "retake_shows_failure" ||
-						t?.retake?.status === "shows_failure") &&
-					t?.retake?.video,
-			)
-			.map((t) => ({
-				video: t.retake.video,
-				replay: t.retake.replay,
-				screenshots: t.retake.screenshots ?? [],
-				status: t.retake.status,
-				predicate_value: t.retake.value,
-				nearby_files: list(t.nearby?.files).length,
-				files: list(t.files),
-			}));
+	if (!rejected.length) {
+		let patchIndex = 0;
+		rejected = [];
+		for (const t of list(fix?.turns)) {
+			if (t?.kind === "patch") patchIndex++;
+			if (
+				t?.reason === "retake_shows_failure" ||
+				t?.retake?.status === "shows_failure"
+			) {
+				if (!t.retake?.video) continue;
+				if (!t.retake.video.startsWith(`fix/rejected/${patchIndex}/`))
+					continue;
+				rejected.push({
+					video: t.retake.video,
+					replay: t.retake.replay,
+					screenshots: t.retake.screenshots ?? [],
+					status: t.retake.status,
+					predicate_value: t.retake.value,
+					predicate_available: t.retake.predicate_available,
+					observed_before: t.retake.observed_before,
+					nearby_files: list(t.nearby?.files).length,
+					files: list(t.files),
+				});
+			}
+		}
+	}
 	section.hidden = !rejected.length;
 	if (!rejected.length) return;
 	const last = rejected.at(-1);
@@ -672,8 +685,16 @@ function rejectedPanel({ run, fix }) {
 	const observed = run.predicate
 		? shown(run.predicate.observed)
 		: "unavailable";
-	byId("retake-rejected-note").textContent =
-		`Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(last.predicate_value ?? observed)}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+	let note;
+	if (last.observed_before) {
+		note =
+			"The failure state was present as soon as the patched page loaded, so the reproducing steps were not replayed.";
+	} else if (last.predicate_value === undefined) {
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch, but the page check value was not recorded, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+	} else {
+		note = `Foley replayed the reproducing steps on a page built from Ember’s patch. The page check read ${JSON.stringify(last.predicate_value)}, where the failure value is ${JSON.stringify(run.predicate?.observed)}.`;
+	}
+	byId("retake-rejected-note").textContent = note;
 	const n = Number.isSafeInteger(last.nearby_files) ? last.nearby_files : 0;
 	const files = list(last.files);
 	byId("retake-rejected-details").replaceChildren(
