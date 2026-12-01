@@ -537,3 +537,131 @@ test("TC-FIX-7/retake-poster", { timeout: 240000 }, async () => {
 		});
 	});
 });
+
+test("TC-FIX-11/rejected-ui", { timeout: 240000 }, async () => {
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	// A rejected run renders the rejected-retake section with predicate
+	// values, even without a verified patch.
+	await temporary(async (runDir) => {
+		fixtureRun(runDir, "finished", {
+			model_calls: [
+				{ stage: "fix", status: "ok", callIds: ["c1"], cost_micro_usd: 30 },
+			],
+			fix: {
+				status: "patch_rejected",
+				reason: "retake_shows_failure",
+				rounds: 1,
+				rejected_retakes: [
+					{
+						round: 1,
+						video: "fix/rejected/1/retake.webm",
+						replay: "fix/rejected/1/replay.json",
+						screenshots: ["fix/rejected/1/screenshots/001.png"],
+						predicate_value: "Not archived",
+						nearby_files: 1,
+						files: ["logic.mjs"],
+					},
+				],
+			},
+		});
+		mkdirSync(join(runDir, "fix", "rejected", "1", "screenshots"), {
+			recursive: true,
+		});
+		copyFileSync(clip, join(runDir, "fix", "rejected", "1", "retake.webm"));
+		copyFileSync(
+			join(runDir, "screenshots", "step-1.png"),
+			join(runDir, "fix", "rejected", "1", "screenshots", "001.png"),
+		);
+		writeJson(join(runDir, "fix", "rejected", "1", "replay.json"), {
+			attempts: [{ predicate_value: "Not archived" }],
+			screenshots: [{ path: "screenshots/001.png", t_s: 1, action: "click" }],
+			events: [],
+			observed: true,
+		});
+		writeJson(join(runDir, "fix.json"), {
+			schema: "foley.fix/1",
+			status: "patch_rejected",
+			rounds: [
+				{
+					kind: "patch",
+					reason: "retake_shows_failure",
+					files: ["logic.mjs"],
+					kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
+					nearby: {
+						files: ["logic.test.mjs"],
+						failing_on_bug_build: [],
+						exitCode: 0,
+					},
+					retake: {
+						status: "shows_failure",
+						predicate_value: "Not archived",
+						video: "fix/rejected/1/retake.webm",
+						replay: "fix/rejected/1/replay.json",
+						screenshots: ["fix/rejected/1/screenshots/001.png"],
+					},
+				},
+			],
+		});
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				const section = view.page.getByTestId("retake-rejected");
+				await section.waitFor({ state: "visible" });
+				// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+				const text = await section.innerText();
+				for (const shown of [
+					"The retake rejected this patch",
+					"Archived",
+					"Not archived",
+					"The kept test passed twice and 1 nearby test files passed; the retake still showed the failure, so Foley rejected the patch",
+					"logic.mjs",
+				])
+					assert.ok(
+						text.includes(shown),
+						`Rejected section lacks ${shown}`,
+					);
+				assert.equal(
+					await section.locator("video").count(),
+					2,
+					"Rejected section must show reporter and rejected video",
+				);
+				assert.equal(await view.page.getByTestId("retake").isVisible(), false);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+	// A run without a retake_shows_failure round does not render the section.
+	await temporary(async (runDir) => {
+		fixtureRun(runDir, "finished", {
+			model_calls: [
+				{ stage: "fix", status: "ok", callIds: ["c1"], cost_micro_usd: 30 },
+			],
+			fix: {
+				status: "patch_rejected",
+				reason: "nearby_tests_failed",
+				rounds: 1,
+			},
+		});
+		writeJson(join(runDir, "fix.json"), {
+			schema: "foley.fix/1",
+			status: "patch_rejected",
+			rounds: [{ kind: "patch", reason: "nearby_tests_failed" }],
+		});
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				assert.equal(
+					await view.page.getByTestId("retake-rejected").isVisible(),
+					false,
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+});

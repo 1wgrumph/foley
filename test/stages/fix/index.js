@@ -215,7 +215,37 @@ test("TC-FIX-4", { timeout: 240000 }, async () => {
 			);
 			assert.equal(result.rounds[0].retake.predicate_value, "Not archived");
 			assert.match(sent(server, 1), /retake_shows_failure/);
-			assert.equal(existsSync(join(runDir, "fix")), false);
+			// Rejected retakes are evidence: kept under fix/rejected/<patchRound>/.
+			assert.equal(result.rounds[0].retake.video, "fix/rejected/1/retake.webm");
+			assert.equal(result.rounds[0].retake.replay, "fix/rejected/1/replay.json");
+			assert.ok(result.rounds[0].retake.screenshots.length > 0);
+			assert.ok(
+				result.rounds[0].retake.screenshots.every((s) =>
+					s.startsWith("fix/rejected/1/"),
+				),
+			);
+			assert.equal(result.rounds[2].retake.video, "fix/rejected/3/retake.webm");
+			assert.equal(result.rounds[2].retake.replay, "fix/rejected/3/replay.json");
+			assert.ok(result.rounds[2].retake.screenshots.length > 0);
+			assert.ok(
+				result.rounds[2].retake.screenshots.every((s) =>
+					s.startsWith("fix/rejected/3/"),
+				),
+			);
+			assert.equal(existsSync(join(runDir, "fix/retake")), false);
+			const record = readJson(join(runDir, "fix.json"));
+			for (const round of record.rounds) {
+				if (!round.retake?.video) continue;
+				for (const path of [
+					round.retake.video,
+					round.retake.replay,
+					...round.retake.screenshots,
+				])
+					assert.ok(
+						existsSync(join(runDir, path)),
+						`recorded path ${path} is missing after the stage`,
+					);
+			}
 		},
 	);
 });
@@ -1099,6 +1129,111 @@ test("TC-FIX-9/origin-unseen-blocked", { timeout: 240000 }, async () => {
 					t_s: 0,
 				},
 			],
+		},
+	);
+});
+
+test("TC-FIX-11/rejected-alone", { timeout: 240000 }, async () => {
+	// The first patch passes the kept test and nearby tests but the retake
+	// still shows the failure; later replies give no valid patch. The stage
+	// ends patch_rejected with the rejected retake kept under fix/rejected/1/.
+	const pageStillFails = modelReply({
+		summary: "Archive when no flag is given",
+		edits: [
+			{ file: "logic.mjs", search: "touched = false", replace: "touched" },
+			{
+				file: "logic.mjs",
+				search: "return touched ?",
+				replace: "return touched === undefined || touched ?",
+			},
+		],
+	});
+	const invalid = modelReply({
+		summary: "Edit a test file",
+		edits: [{ file: "logic.test.mjs", search: "archives", replace: "x" }],
+	});
+	await fixScenario([pageStillFails, invalid, invalid], (result, { runDir }) => {
+		assert.equal(result.status, "patch_rejected");
+		assert.equal(result.rounds[0].reason, "retake_shows_failure");
+		assert.equal(result.rounds[0].retake.status, "shows_failure");
+		assert.equal(result.rounds[0].retake.predicate_value, "Not archived");
+		assert.equal(result.rounds[0].retake.video, "fix/rejected/1/retake.webm");
+		assert.equal(result.rounds[0].retake.replay, "fix/rejected/1/replay.json");
+		assert.ok(result.rounds[0].retake.screenshots.length > 0);
+		assert.ok(
+			result.rounds[0].retake.screenshots.every((s) =>
+				s.startsWith("fix/rejected/1/"),
+			),
+		);
+		for (const path of [
+			result.rounds[0].retake.video,
+			result.rounds[0].retake.replay,
+			...result.rounds[0].retake.screenshots,
+		]) {
+			assert.ok(
+				existsSync(join(runDir, path)),
+				`rejected path ${path} is missing`,
+			);
+			assert.ok(statSync(join(runDir, path)).size > 0);
+		}
+		const record = readJson(join(runDir, "fix.json"));
+		for (const round of record.rounds) {
+			if (!round.retake?.video) continue;
+			for (const path of [
+				round.retake.video,
+				round.retake.replay,
+				...round.retake.screenshots,
+			])
+				assert.ok(
+					existsSync(join(runDir, path)),
+					`every recorded path must exist: ${path}`,
+				);
+		}
+	});
+});
+
+test("TC-FIX-11/rejected-then-accepted", { timeout: 240000 }, async () => {
+	// The first patch is rejected by the retake and the second is accepted:
+	// both retakes survive, each at its own path.
+	const pageStillFails = modelReply({
+		summary: "Archive when no flag is given",
+		edits: [
+			{ file: "logic.mjs", search: "touched = false", replace: "touched" },
+			{
+				file: "logic.mjs",
+				search: "return touched ?",
+				replace: "return touched === undefined || touched ?",
+			},
+		],
+	});
+	await fixScenario(
+		[pageStillFails, modelReply(rightFix)],
+		(result, { runDir }) => {
+			assert.equal(result.status, "patch_verified");
+			assert.equal(result.rounds.length, 2);
+			assert.equal(result.rounds[0].reason, "retake_shows_failure");
+			assert.equal(result.rounds[0].retake.video, "fix/rejected/1/retake.webm");
+			assert.equal(
+				result.rounds[0].retake.replay,
+				"fix/rejected/1/replay.json",
+			);
+			assert.equal(result.rounds[1].reason, "accepted");
+			assert.equal(result.rounds[1].retake.video, "fix/retake/retake.webm");
+			assert.equal(result.rounds[1].retake.replay, "fix/retake/replay.json");
+			assert.notEqual(
+				result.rounds[0].retake.video,
+				result.rounds[1].retake.video,
+			);
+			for (const round of result.rounds)
+				for (const path of [
+					round.retake.video,
+					round.retake.replay,
+					...round.retake.screenshots,
+				])
+					assert.ok(
+						existsSync(join(runDir, path)),
+						`round path ${path} is missing`,
+					);
 		},
 	);
 });
