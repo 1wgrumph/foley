@@ -1093,3 +1093,32 @@ test("TC-FIX-11/retake-wording", { timeout: 240000 }, async () => {
 		});
 	});
 });
+
+test("TC-R14-7/mov-type", { timeout: 120000 }, async () => {
+	// A .mov recording (H.264 QuickTime) must embed as video/mp4 so Chrome plays it.
+	const snapshot = await product("ui/render.mjs", "snapshot");
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	const { realpath } = await import("node:fs/promises");
+	await temporary(async (runDir) => {
+		const run = fixtureRun(runDir);
+		copyFileSync(clip, join(runDir, "recording.mov"));
+		run.recording = "recording.mov";
+		writeJson(join(runDir, "run.json"), run);
+		const data = await snapshot(await realpath(runDir), true);
+		assert.match(
+			data.assets["recording.mov"],
+			/^data:video\/mp4;base64,/,
+			".mov must embed as video/mp4",
+		);
+		await renderReplay(runDir);
+		const html = readFileSync(join(runDir, "replay.html"), "utf8");
+		assert.ok(
+			html.includes("data:video/mp4;base64,"),
+			"Replay page must embed recording.mov as video/mp4",
+		);
+		assert.ok(
+			!html.includes("data:video/quicktime;base64,"),
+			"Replay page must not embed recording.mov as video/quicktime",
+		);
+	});
+});
