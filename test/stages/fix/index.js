@@ -256,7 +256,8 @@ test("TC-FIX-7/grep-read-tools", { timeout: 240000 }, async () => {
 });
 
 test("TC-FIX-7/tools-used", { timeout: 240000 }, async () => {
-	// A fifth tool turn after four is a patch round refused as tools_used.
+	// With a budget of 8, a fifth grep is still answered; tools_used only
+	// after the 8 tool turns plus up to 2 reminders.
 	await fixScenario(
 		[
 			modelReply({ grep: "Archive" }),
@@ -270,10 +271,147 @@ test("TC-FIX-7/tools-used", { timeout: 240000 }, async () => {
 			assert.equal(result.status, "patch_verified");
 			assert.deepEqual(
 				result.rounds.map((r) => r.kind),
-				["grep", "grep", "grep", "grep", "patch", "patch"],
+				["grep", "grep", "grep", "grep", "grep", "patch"],
 			);
-			assert.equal(result.rounds[4].rule, "tools_used");
-			assert.equal(result.rounds[4].reason, "invalid_patch");
+			assert.ok(result.rounds.slice(0, 5).every((r) => r.error === undefined));
+			assert.ok(!result.rounds.some((r) => r.rule === "tools_used"));
+		},
+	);
+});
+
+test("TC-FIX-10/tool-budget-answered", { timeout: 240000 }, async () => {
+	// (a) a scripted model that asks for a 5th to 8th grep is answered,
+	// not rejected.
+	await fixScenario(
+		[
+			modelReply({ grep: "Archive" }),
+			modelReply({ grep: "archiveItem" }),
+			modelReply({ grep: "touched" }),
+			modelReply({ grep: "return" }),
+			modelReply({ grep: "Archived" }),
+			modelReply({ grep: "logic" }),
+			modelReply({ grep: "function" }),
+			modelReply({ grep: "export" }),
+			modelReply(rightFix),
+		],
+		(result, { server }) => {
+			assert.equal(result.status, "patch_verified");
+			assert.equal(server.requests.length, 9);
+			assert.deepEqual(
+				result.rounds.map((r) => r.kind),
+				[
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"patch",
+				],
+			);
+			assert.ok(
+				!result.rounds.some((r) => r.kind === "reminder" || r.rule === "tools_used"),
+				"5th to 8th grep must be answered, not a reminder or patch rejection",
+			);
+			assert.match(sent(server, 5), /Archived/);
+		},
+	);
+});
+
+test("TC-FIX-10/tool-reminder", { timeout: 240000 }, async () => {
+	// (b) a tool request after 8 turns gets a reminder (tools_used) and
+	// the next valid patch is verified within 3 patch rounds.
+	await fixScenario(
+		[
+			modelReply({ grep: "Archive" }),
+			modelReply({ grep: "archiveItem" }),
+			modelReply({ grep: "touched" }),
+			modelReply({ grep: "return" }),
+			modelReply({ grep: "Archived" }),
+			modelReply({ grep: "logic" }),
+			modelReply({ grep: "function" }),
+			modelReply({ grep: "export" }),
+			modelReply({ grep: "status" }),
+			modelReply(rightFix),
+		],
+		(result, { server }) => {
+			assert.equal(result.status, "patch_verified");
+			assert.equal(server.requests.length, 10);
+			assert.deepEqual(
+				result.rounds.map((r) => r.kind),
+				[
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"reminder",
+					"patch",
+				],
+			);
+			assert.equal(result.rounds[8].rule, "tools_used");
+			assert.match(sent(server, 9), /no grep or read turns are left/);
+			// Only one patch round was needed after the reminder.
+			assert.equal(
+				result.rounds.filter((r) => r.kind === "patch").length,
+				1,
+			);
+		},
+	);
+});
+
+test("TC-FIX-10/reminder-exhausted", { timeout: 240000 }, async () => {
+	// (c) after 2 reminders, a further tool request counts as a patch
+	// round, and the stage ends after 3 patch rounds (13 model turns max).
+	await fixScenario(
+		[
+			modelReply({ grep: "Archive" }),
+			modelReply({ grep: "archiveItem" }),
+			modelReply({ grep: "touched" }),
+			modelReply({ grep: "return" }),
+			modelReply({ grep: "Archived" }),
+			modelReply({ grep: "logic" }),
+			modelReply({ grep: "function" }),
+			modelReply({ grep: "export" }),
+			modelReply({ grep: "status" }),
+			modelReply({ grep: "role" }),
+			modelReply({ grep: "button" }),
+			modelReply({ grep: "id" }),
+			modelReply({ grep: "Ready" }),
+		],
+		(result, { server }) => {
+			assert.equal(result.status, "patch_rejected");
+			assert.equal(result.reason, "invalid_patch");
+			assert.equal(server.requests.length, 13);
+			assert.deepEqual(
+				result.rounds.map((r) => r.kind),
+				[
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"grep",
+					"reminder",
+					"reminder",
+					"patch",
+					"patch",
+					"patch",
+				],
+			);
+			assert.equal(result.rounds[8].rule, "tools_used");
+			assert.equal(result.rounds[9].rule, "tools_used");
+			assert.equal(result.rounds[10].rule, "tools_used");
+			assert.equal(result.rounds[10].reason, "invalid_patch");
+			assert.equal(result.rounds[11].rule, "tools_used");
+			assert.equal(result.rounds[12].rule, "tools_used");
 		},
 	);
 });
