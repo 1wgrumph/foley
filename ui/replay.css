@@ -684,10 +684,12 @@ footer.shell {
 	}
 }
 .retake,
+.retake-rejected,
 .fix {
 	margin-top: 26px;
 }
 .retake .section-head,
+.retake-rejected .section-head,
 .fix .section-head {
 	display: flex;
 	align-items: baseline;

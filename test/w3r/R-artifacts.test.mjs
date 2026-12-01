@@ -812,3 +812,36 @@ test("TC-FIX-8/patch-unsupported-extra", settings, async () => {
 		},
 	);
 });
+
+// Malformed rejected_retakes must be a typed invalid, not a thrown error.
+test("TC-R15-4/rejected-malformed", settings, async () => {
+	const checkCoreProof = await product("src/run-schema.mjs", "checkCoreProof");
+	await scenario(success, async (ctx) => {
+		assertExit(await ctx.start(ctx.runArgs).done, 0);
+		const directory = join(ctx.root, "malformed");
+		cpSync(ctx.runDir, directory, { recursive: true });
+		const runPath = join(directory, "run.json");
+		const run = readJson(runPath);
+		run.fix = { ...run.fix, rejected_retakes: "not-an-array" };
+		writeJson(runPath, run);
+		let result;
+		let threw = false;
+		let error;
+		try {
+			result = await checkCoreProof(directory);
+		} catch (e) {
+			threw = true;
+			error = e;
+		}
+		assert.equal(
+			threw,
+			false,
+			`checkCoreProof must not throw for malformed rejected_retakes: ${error}`,
+		);
+		assert.equal(
+			result.status,
+			"invalid",
+			"malformed rejected_retakes must return typed invalid",
+		);
+	});
+});

@@ -113,6 +113,47 @@ const mediaPaths = (run) =>
 		].filter(Boolean),
 	);
 
+// Rejected retakes that show the failure, from the run summary and fix.json.
+// Both sources are read so a run renders even when only one was updated.
+// Only media that lives under that round's own fix/rejected/<n>/ folder is
+// evidence; a historical run that pre-dates the move has no such folder.
+function rejectedPaths(run, fixRecord) {
+	const paths = [];
+	const seen = new Set();
+	const add = (video, screenshots, prefix) => {
+		if (video && video.startsWith(prefix) && !seen.has(video)) {
+			seen.add(video);
+			paths.push(video);
+		}
+		for (const s of screenshots ?? [])
+			if (s && s.startsWith(prefix) && !seen.has(s)) {
+				seen.add(s);
+				paths.push(s);
+			}
+	};
+	for (const r of run.fix?.rejected_retakes ?? []) {
+		if (
+			!(r?.status === "shows_failure" || r?.reason === "retake_shows_failure")
+		)
+			continue;
+		if (!Number.isSafeInteger(r.round) || r.round < 1) continue;
+		const prefix = `fix/rejected/${r.round}/`;
+		add(r.video, r.screenshots, prefix);
+	}
+	let patchIndex = 0;
+	for (const r of fixRecord?.rounds ?? []) {
+		if (r?.kind === "patch") patchIndex++;
+		if (
+			r?.reason === "retake_shows_failure" ||
+			r?.retake?.status === "shows_failure"
+		) {
+			const prefix = `fix/rejected/${patchIndex}/`;
+			add(r.retake?.video, r.retake?.screenshots, prefix);
+		}
+	}
+	return paths.filter(Boolean);
+}
+
 // Run folders may also come from disk, so the display boundary checks again.
 
 export async function snapshot(root, inline) {
@@ -126,21 +167,38 @@ export async function snapshot(root, inline) {
 		)
 			throw new Error("Invalid action explanation");
 	}
-	const [proof, replay, census, source] = await Promise.all([
+	const [proof, replay, census, source, fixText] = await Promise.all([
 		optional(root, "proof.json"),
 		optional(root, "replay.json"),
 		optional(root, "census.json"),
 		run.test?.path ? optional(root, run.test.path) : null,
+		optional(root, "fix.json"),
 	]);
+	const fixRecord = fixText === null ? null : JSON.parse(fixText);
 	const assets = Object.create(null);
-	for (const name of mediaPaths(run)) {
+	for (const name of new Set([
+		...mediaPaths(run),
+		...rejectedPaths(run, fixRecord),
+	])) {
 		if (!insideRun(name)) throw new Error("Invalid media path");
 		const type = mediaType(name);
 		if (!type) throw new Error("Unsupported media type");
 		if (inline) {
-			const bytes = await readArtifact(root, name);
+			let bytes;
+			try {
+				bytes = await readArtifact(root, name);
+			} catch (error) {
+				if (error.code === "ENOENT" || /ENOENT/.test(error.message)) continue; // Deleted historical evidence stays unavailable.
+				throw error;
+			}
 			assets[name] = `data:${type};base64,${bytes.toString("base64")}`;
 		} else {
+			try {
+				await readArtifact(root, name);
+			} catch (error) {
+				if (error.code === "ENOENT" || /ENOENT/.test(error.message)) continue;
+				throw error;
+			}
 			// readArtifact checks the decoded path when the browser requests it.
 			assets[name] =
 				`/media/${name.split("/").map(encodeURIComponent).join("/")}`;
@@ -184,13 +242,55 @@ async function fixView(root, run) {
 		...(r.rule && { rule: r.rule }),
 		...(r.kept_test && { kept_test: r.kept_test }),
 		...(r.nearby && { nearby: r.nearby }),
+		...(r.files && { files: r.files }),
 		...(r.retake && {
-			retake: { status: r.retake.status, value: r.retake.predicate_value },
+			retake: {
+				status: r.retake.status,
+				value: r.retake.predicate_value,
+				video: r.retake.video,
+				replay: r.retake.replay,
+				screenshots: r.retake.screenshots,
+				predicate_available: r.retake.predicate_available,
+				observed_before: r.retake.observed_before,
+			},
 		}),
 	});
+	let patchIndex = 0;
+	const fromFix = [];
+	for (const r of record?.rounds ?? []) {
+		if (r?.kind === "patch") patchIndex++;
+		if (
+			(r?.reason === "retake_shows_failure" ||
+				r?.retake?.status === "shows_failure") &&
+			r?.retake?.video
+		) {
+			if (!r.retake.video.startsWith(`fix/rejected/${patchIndex}/`)) continue;
+			fromFix.push({
+				video: r.retake.video,
+				replay: r.retake.replay,
+				screenshots: r.retake.screenshots ?? [],
+				status: r.retake.status,
+				predicate_value: r.retake.predicate_value,
+				predicate_available: r.retake.predicate_available,
+				observed_before: r.retake.observed_before,
+				nearby_files: r.nearby?.files?.length ?? 0,
+				files: r.files ?? [],
+			});
+		}
+	}
+	const fromRun = (run.fix.rejected_retakes ?? []).filter(
+		(r) =>
+			(r?.status === "shows_failure" || r?.reason === "retake_shows_failure") &&
+			Number.isSafeInteger(r.round) &&
+			r.round >= 1 &&
+			typeof r.video === "string" &&
+			r.video.startsWith(`fix/rejected/${r.round}/`),
+	);
+	const rejected = fromFix.length ? fromFix : fromRun;
 	return {
 		...run.fix,
 		turns: (record?.rounds ?? []).map(round),
+		rejected,
 		fixed_build: record?.fixed_build ?? null,
 		patch_text: run.fix.patch
 			? shownDiff(await optional(root, run.fix.patch))

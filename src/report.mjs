@@ -39,8 +39,50 @@ const stageCost = (run, stage) =>
 async function patch(run, runDir) {
 	const f = run.fix;
 	if (!f) return [];
-	if (f.status !== "patch_verified")
-		return ["", "## Patch", `none kept (${code(f.reason ?? f.status)})`];
+	if (f.status !== "patch_verified") {
+		let shows = 0;
+		let inconclusive = 0;
+		try {
+			const record = JSON.parse(
+				await readFile(join(runDir, "fix.json"), "utf8"),
+			);
+			for (const r of record?.rounds ?? []) {
+				if (r?.reason === "retake_shows_failure") shows++;
+				else if (r?.reason === "retake_inconclusive") inconclusive++;
+			}
+		} catch {
+			shows = 0;
+			inconclusive = 0;
+		}
+		if (
+			shows === 0 &&
+			inconclusive === 0 &&
+			Array.isArray(f.rejected_retakes)
+		) {
+			for (const r of f.rejected_retakes) {
+				if (
+					r?.status === "shows_failure" ||
+					r?.reason === "retake_shows_failure"
+				)
+					shows++;
+				else if (
+					r?.status === "inconclusive" ||
+					r?.reason === "retake_inconclusive"
+				)
+					inconclusive++;
+			}
+		}
+		let retakeNote = "";
+		if (shows)
+			retakeNote += ` The retake rejected ${shows} patch${shows === 1 ? "" : "es"} that passed the kept test and nearby tests but still showed the failure.`;
+		if (inconclusive)
+			retakeNote += ` ${inconclusive} patch${inconclusive === 1 ? "" : "es"} could not confirm the fix: the retake was inconclusive.`;
+		return [
+			"",
+			"## Patch",
+			`none kept (${code(f.reason ?? f.status)})${retakeNote}`,
+		];
+	}
 	const record = JSON.parse(await readFile(join(runDir, "fix.json"), "utf8"));
 	const nearby = record.rounds.at(-1).nearby.files.length;
 	const retake = f.retake

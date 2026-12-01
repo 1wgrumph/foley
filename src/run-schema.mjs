@@ -217,6 +217,13 @@ const validRetake = (r) =>
 	insideRun(r.video) &&
 	insideRun(r.replay) &&
 	paths(r.screenshots);
+const RETAKE_REJECTED_STATUSES = new Set(["shows_failure", "inconclusive"]);
+const validRejectedRetake = (r) =>
+	isObject(r) &&
+	RETAKE_REJECTED_STATUSES.has(r.status) &&
+	insideRun(r.video) &&
+	insideRun(r.replay) &&
+	paths(r.screenshots);
 function validFix(f) {
 	return (
 		isObject(f) &&
@@ -228,6 +235,10 @@ function validFix(f) {
 		optional(f.upstream, insideRun) &&
 		optional(f.files, paths) &&
 		optional(f.retake, validRetake) &&
+		optional(
+			f.rejected_retakes,
+			(v) => Array.isArray(v) && v.length <= 3 && v.every(validRejectedRetake),
+		) &&
 		(f.status !== "patch_verified" ||
 			(insideRun(f.patch) &&
 				Array.isArray(f.files) &&
@@ -249,6 +260,10 @@ export const fixArtifacts = (fix) =>
 				fix.retake?.video,
 				fix.retake?.replay,
 				...(fix.retake?.screenshots ?? []),
+				...(Array.isArray(fix.rejected_retakes)
+					? fix.rejected_retakes
+					: []
+				).flatMap((r) => [r?.video, r?.replay, ...(r?.screenshots ?? [])]),
 			].filter(Boolean)
 		: [];
 
@@ -607,6 +622,9 @@ export async function checkCoreProof(runDir) {
 		JSON.stringify(proof.pair ?? null) !== JSON.stringify(run?.pair ?? null)
 	)
 		return { status: "invalid" };
+	// Validate the run document before inventory construction: a malformed
+	// rejected_retakes must be a typed invalid, not a thrown error.
+	if (!validateRun(run)) return { status: "invalid" };
 	const root = await realpath(runDir);
 	const traced = new Map(events.map((e) => [e.path, e.sha256]));
 	for (const [path, digest] of entries) {
