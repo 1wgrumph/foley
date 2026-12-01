@@ -9,7 +9,15 @@ written by hand from the stored run folders. On 2026-11-30,
 and runs 30 to 36 were appended to `9852-repeats.txt` for wave 5 and runs
 37 to 42 for the merged code. On 2026-12-01, `census-rerun-2026-12-01.json`
 was copied unchanged from the stored run folders on the i7, and
-`spend-summary.json` was refreshed for the census rerun.
+`spend-summary.json` was refreshed for the census rerun. Later on
+2026-12-01, `live-2026-12-01.json` was added unchanged from the run folders
+on the i7 for the final-code runs (9852 runs 43 to 45 and census tries 1 to 4
+for 10855 and 9049), `spend-summary.json` was refreshed for their ledger
+total, and runs 43 to 45 were appended to `9852-repeats.txt`. The refreshed
+`spend-summary.json` updates only `settled` and `total` to the ledger values
+in `live-2026-12-01.json`; its `per_stage` split still reflects the state
+before those runs, because the evidence file carries run totals without a
+stage split.
 
 | File | Copied from | Holds |
 | --- | --- | --- |
@@ -21,5 +29,12 @@ was copied unchanged from the stored run folders on the i7, and
 | `heldout-run2-report.json` | `out/eval/run2/eval-report.json` | Held-out diagnostic rerun, commit `17791cf`, not blind. Its costs add the blind run's spend for each issue; `top1` and `top5` as above |
 | `census-summary.json` | `out/backlog/summary.json` | Census status counts, rerun and first run |
 | `census-rows.json` | `out/backlog/rows.json` | One row per census issue: status, first-run status, set, cost and reason |
-| `census-rerun-2026-12-01.json` | Stored run folders on the i7 (2026-12-01 census rerun with the target profile) | Batch-1 results for the 11 first-census `failure_observed` issues and repeats of 10855 and 9049, with predicates, fix rounds and ledger totals |
+| `census-rerun-2026-12-01.json` | Stored run folders on the i7 (2026-12-01 census rerun with the target profile) | Batch-1 results for the 11 first-census `failure_observed` issues and repeats of 10855 and 9049, with predicates, fix rounds and ledger totals. The `batch1[].cost_micro_usd` values are cumulative per-issue case costs taken from the backlog state, not the cost of the rerun; they sum to more than the rerun's spend (see below) |
+| `live-2026-12-01.json` | Stored live run folders on the i7 (2026-12-01 final-code runs) | 9852 runs 43 to 45 on `main` `e092c4d` and census tries 1 to 4 for 10855 and 9049 on the PR #12 head `3fc514d`, with verdicts, fix statuses, retake outcomes, rejected retakes, predicates, fix rounds, costs and ledger totals |
 | `spend-summary.json` | `out/spend-summary.json`, written by `node bin/foley.mjs spend` | Ledger total and spend per stage |
+
+The `batch1[].cost_micro_usd` values in `census-rerun-2026-12-01.json` are
+cumulative per-issue case costs from the backlog state, so they add to
+$0.797981 for batch 1 alone, which is more than the rerun's spend of
+$0.484691 (ledger 2,949,593 to 3,434,284 µUSD). The ledger totals and the
+README spend table carry the rerun's spend, not the `batch1` costs.

@@ -47,3 +47,11 @@ run 39: pipeline 198s issue 9852: attempted_miss ledger_total 2881218 cost_micro
 run 40: pipeline 210s issue 9852: attempted_miss ledger_total 2905793 cost_micro_usd 24575 (not_reproduced)
 run 41: pipeline 196s issue 9852: attempted_miss ledger_total 2931140 cost_micro_usd 25347 (fixed_build_conflict)
 run 42: pipeline 250s issue 9852: proof_verified, patch_verified ledger_total 2949593 cost_micro_usd 18453 (retake failure_gone; on the final code; saved as out/demo/9852-main-verified)
+#
+# Final retake code, 2026-12-01. Runs 43-45 on main e092c4d (after PRs #9-#11).
+# Source: docs/evidence/live-2026-12-01.json (each run's verdict, elapsed_ms and cost_micro_usd);
+# ledger total from `foley spend`. Exit codes were not recorded.
+# Ledger total before run 43: 3434284.
+run 43: pipeline 178s issue 9852: failure_observed ledger_total 3458388 cost_micro_usd 24104 (reproduced; Ember's test did not show the failure)
+run 44: pipeline 143s issue 9852: proof_verified, patch_verified ledger_total 3473306 cost_micro_usd 14918 (retake failure_gone)
+run 45: pipeline 110s issue 9852: proof_verified, patch_rejected ledger_total 3490529 cost_micro_usd 17223 (invalid_patch)

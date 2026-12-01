@@ -58,14 +58,24 @@ const proof = readJson(join(runDir, "proof.json"));
 const write = (name, value) =>
 	writeFileSync(join(outDir, name), `${JSON.stringify(value, null, "\t")}\n`);
 mkdirSync(outDir, { recursive: true });
+// In the summary the uncached count is named `uncached_input_tokens`; the
+// per-call records in calls.json keep `input_tokens` for the same count.
+const uncached = total("input_tokens");
+const cached = total("cached_input_tokens");
 write("summary.json", {
 	schema: "foley.trace/1",
 	issue: run.issue,
 	run: label,
 	verdict: run.verdict,
+	...(run.fix?.status && { fix_status: run.fix.status }),
 	model: "muse-ember-1.0",
 	calls: calls.length,
-	...Object.fromEntries(TOKENS.map((f) => [f, total(f)])),
+	uncached_input_tokens: uncached,
+	cached_input_tokens: cached,
+	total_input_tokens: uncached + cached,
+	output_tokens: total("output_tokens"),
+	reasoning_tokens: total("reasoning_tokens"),
+	cost_micro_usd: total("cost_micro_usd"),
 	case_cost_micro_usd: run.case_cost_micro_usd,
 	redaction:
 		"No key; images and media appear only as SHA-256 digests; no local paths.",
