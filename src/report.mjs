@@ -54,9 +54,16 @@ async function patch(run, runDir) {
 			shows = 0;
 			inconclusive = 0;
 		}
-		if (shows === 0 && inconclusive === 0 && Array.isArray(f.rejected_retakes)) {
+		if (
+			shows === 0 &&
+			inconclusive === 0 &&
+			Array.isArray(f.rejected_retakes)
+		) {
 			for (const r of f.rejected_retakes) {
-				if (r?.status === "shows_failure" || r?.reason === "retake_shows_failure")
+				if (
+					r?.status === "shows_failure" ||
+					r?.reason === "retake_shows_failure"
+				)
 					shows++;
 				else if (
 					r?.status === "inconclusive" ||

@@ -642,8 +642,7 @@ function rejectedPanel({ run, fix }) {
 				t?.retake?.status === "shows_failure"
 			) {
 				if (!t.retake?.video) continue;
-				if (!t.retake.video.startsWith(`fix/rejected/${patchIndex}/`))
-					continue;
+				if (!t.retake.video.startsWith(`fix/rejected/${patchIndex}/`)) continue;
 				rejected.push({
 					video: t.retake.video,
 					replay: t.retake.replay,

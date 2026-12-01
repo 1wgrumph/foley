@@ -132,7 +132,9 @@ function rejectedPaths(run, fixRecord) {
 			}
 	};
 	for (const r of run.fix?.rejected_retakes ?? []) {
-		if (!(r?.status === "shows_failure" || r?.reason === "retake_shows_failure"))
+		if (
+			!(r?.status === "shows_failure" || r?.reason === "retake_shows_failure")
+		)
 			continue;
 		if (!Number.isSafeInteger(r.round) || r.round < 1) continue;
 		const prefix = `fix/rejected/${r.round}/`;
@@ -186,8 +188,7 @@ export async function snapshot(root, inline) {
 			try {
 				bytes = await readArtifact(root, name);
 			} catch (error) {
-				if (error.code === "ENOENT" || /ENOENT/.test(error.message))
-					continue; // Deleted historical evidence stays unavailable.
+				if (error.code === "ENOENT" || /ENOENT/.test(error.message)) continue; // Deleted historical evidence stays unavailable.
 				throw error;
 			}
 			assets[name] = `data:${type};base64,${bytes.toString("base64")}`;
@@ -195,8 +196,7 @@ export async function snapshot(root, inline) {
 			try {
 				await readArtifact(root, name);
 			} catch (error) {
-				if (error.code === "ENOENT" || /ENOENT/.test(error.message))
-					continue;
+				if (error.code === "ENOENT" || /ENOENT/.test(error.message)) continue;
 				throw error;
 			}
 			// readArtifact checks the decoded path when the browser requests it.
@@ -280,8 +280,7 @@ async function fixView(root, run) {
 	}
 	const fromRun = (run.fix.rejected_retakes ?? []).filter(
 		(r) =>
-			(r?.status === "shows_failure" ||
-				r?.reason === "retake_shows_failure") &&
+			(r?.status === "shows_failure" || r?.reason === "retake_shows_failure") &&
 			Number.isSafeInteger(r.round) &&
 			r.round >= 1 &&
 			typeof r.video === "string" &&

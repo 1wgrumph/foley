@@ -628,7 +628,10 @@ test("TC-FIX-11/rejected-ui", { timeout: 240000 }, async () => {
 						2,
 						"Rejected section must show reporter and rejected video",
 					);
-					assert.equal(await view.page.getByTestId("retake").isVisible(), false);
+					assert.equal(
+						await view.page.getByTestId("retake").isVisible(),
+						false,
+					);
 					assert.equal(
 						await view.page.evaluate(
 							() => document.documentElement.scrollWidth <= innerWidth,
@@ -752,7 +755,11 @@ test("TC-FIX-11/historical-missing", { timeout: 240000 }, async () => {
 						"Missing evidence must be marked unavailable",
 					);
 				} else {
-					assert.equal(visible, false, "Evidence unavailable by hidden section is allowed");
+					assert.equal(
+						visible,
+						false,
+						"Evidence unavailable by hidden section is allowed",
+					);
 				}
 				checkLocalPage(view);
 			} finally {
@@ -813,7 +820,10 @@ test("TC-FIX-11/historical-conflict", { timeout: 240000 }, async () => {
 			events: [],
 			observed: false,
 		});
-		writeFileSync(join(runDir, "fix", "patch.diff"), "diff --git a/logic.mjs\n");
+		writeFileSync(
+			join(runDir, "fix", "patch.diff"),
+			"diff --git a/logic.mjs\n",
+		);
 		writeFileSync(
 			join(runDir, "fix", "upstream.diff"),
 			"diff --git a/logic.mjs\n",
@@ -955,12 +965,11 @@ test("TC-FIX-11/observed-before", { timeout: 240000 }, async () => {
 					assert.ok(
 						text.includes(
 							"failure state was present as soon as the patched page loaded",
-						) ||
-							text.includes("value not recorded"),
+						) || text.includes("value not recorded"),
 						"Must say what was observed when predicate held before",
 					);
 					assert.ok(
-						!text.includes("The page check read \"Not archived\""),
+						!text.includes('The page check read "Not archived"'),
 						"Must not substitute the original failure value",
 					);
 					assert.ok(

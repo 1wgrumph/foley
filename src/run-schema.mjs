@@ -260,9 +260,10 @@ export const fixArtifacts = (fix) =>
 				fix.retake?.video,
 				fix.retake?.replay,
 				...(fix.retake?.screenshots ?? []),
-				...(Array.isArray(fix.rejected_retakes) ? fix.rejected_retakes : []).flatMap(
-					(r) => [r?.video, r?.replay, ...(r?.screenshots ?? [])],
-				),
+				...(Array.isArray(fix.rejected_retakes)
+					? fix.rejected_retakes
+					: []
+				).flatMap((r) => [r?.video, r?.replay, ...(r?.screenshots ?? [])]),
 			].filter(Boolean)
 		: [];
 
