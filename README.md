@@ -1,16 +1,19 @@
 # Foley
 
-Foley closes the loop on a bug report that carries only a screen recording:
+Foley closes the loop on a bug report with a screen recording:
 bug video in, then a reproduced failure, a regression test that fails on the
 bug and passes on the fix, a source patch written by Muse Ember and verified
 by Foley, and a retake — the reporter's steps replayed on the patched build
 with the bug gone. The only model is Muse Ember (`muse-ember-1.0`) through
-the Meta Model API.
+the Meta Model API. Foley gives Ember the video and the issue title, not the
+issue body; see [Limits and disclosure](#limits-and-disclosure).
 
-## One verified result: Excalidraw issue 9852
+## Two verified results: Excalidraw issues 9852 and 10855
+
+### 9852: a known pair with a fixed-build control
 
 Bug: pressing E while drawing a multi-point line switches Excalidraw to the
-eraser. Foley ran on the reporter's recording and the issue's bug and fix
+eraser. Foley ran on the reporter's recording, and the issue's bug and fix
 commits, with no human edit of its output.
 
 | | Value | Source |
@@ -20,7 +23,7 @@ commits, with no human edit of its output.
 | Patch out | Ember's patch adds an early return to `actionToggleEraserTool`'s `perform` in `packages/excalidraw/actions/actionCanvas.tsx` while `appState.multiElement` is set. Foley kept it (`patch_verified`): the kept test passed twice with it, the nearby action tests still passed, and the retake on the patched build showed `line`, not `eraser` (`failure_gone`). The upstream fix (`cce5001`) changes the same action's `keyTest` instead: same action and file, different guard | [`trace/9852/replies.json`](trace/9852/replies.json) `fix`; `out/demo/9852-fix-retake/fix/patch.diff` beside `fix/upstream.diff` |
 | Pipeline time | 241 s | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt) run 31 |
 | Cost | $0.017368 for 15 model calls: Watch $0.005953 (2 calls), reproduction $0.002990 (5), proof $0.003275 (1), fix $0.005150 (7) | [`trace/9852/calls.json`](trace/9852/calls.json), [`trace/9852/summary.json`](trace/9852/summary.json) |
-| Repeat rate, unchanged code | On the final code (`main` `49de02d`): 1 of 2 runs verified a patch (run 42, retake `failure_gone`); runs 37 and 38 reached a proof but both patches were rejected by a retake defect fixed in PR #6. Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
+| Repeat rate, two revisions | Across two revisions, 9852 verified 2 of 5 runs (`49de02d`: 1 of 2, runs 41–42, run 42 verified; `e092c4d`: 1 of 3, runs 43–45, run 44 verified, both retake `failure_gone`); runs 37 and 38 reached a proof but both patches were rejected by a retake defect fixed in PR #6. Wave 5 (fix stage): 2 of the 6 runs that made calls reached a proof, and both gave a verified patch with retake `failure_gone`; a 7th run was refused at the issue's $0.50 case cap before any call. After the wave-4 review repair: 6 of 10 verified. Before it: 5 of 5 at commit `17791cf` and 3 of 5 at `00e38f7`, under looser rules (see [Repeatability](#repeatability-of-9852)) | [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt), [`docs/evidence/w4-rescore.json`](docs/evidence/w4-rescore.json) |
 
 This is run 31 of issue 9852, made on 2026-11-30 on code head `f904792`. It
 replaces run 24 (2026-11-25, proof only) as the demo run. The pair runs are
@@ -57,12 +60,34 @@ upstream fix. It lists this run's 15 model calls and shows two amounts, each
 labelled: this run ($0.017368) and all runs of issue 9852 so far ($0.435677).
 The prompt and token trace in [`trace/9852/`](trace/9852/) is the same run.
 
+### 10855: an open issue with no fixed-build control
+
+Bug: holding H flickers Excalidraw's hand tool to the previous tool. Issue
+10855 is still open and has no upstream fix, so the kept test has no
+fixed-build control and the patch is checked by Foley, not reviewed by a
+person. On 2026-12-01, on the PR #12 head `3fc514d` (try 4, with the
+per-issue cap raised to $0.40; the $9.00 total stop unchanged), Foley
+verified a patch after its retake rejected Ember's first attempt
+(`patch_verified`, retake `failure_gone`, $0.015356; see
+[Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)). Ember's first
+patch passed the kept test twice and the nearby tests, and the retake still
+showed the failure (`activeTool.type` observed `diamond`, expected `hand`),
+so Foley rejected it; that retake is kept at `fix/rejected/1/`. Its second
+patch — in `packages/excalidraw/components/App.tsx`, ignore key-repeat for
+tool shortcuts, and do not toggle the hand tool off when H is pressed
+again — passed the kept test twice, the nearby tests, and the retake. The
+patch also changes behaviour (pressing H twice no longer returns to the
+previous tool), which a maintainer might not accept. Observer: orchestrator,
+Claude Code / Claude Opus 5.5; i7; target revision `eaa7fa3`. Source:
+[`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json).
+
 ## Results
 
 Every live figure below comes from runs on 2026-11-25, except the wave-5 fix
-runs (9852 runs 30 to 42), which ran on 2026-11-30, and the census rerun,
-which ran on 2026-12-01. Amounts are from the Foley ledger, which records
-the usage the API reports at the published prices.
+runs (9852 runs 30 to 42), which ran on 2026-11-30, and the census rerun and
+the final-code runs (9852 runs 43 to 45; census tries 1 to 4 for 10855 and
+9049), which ran on 2026-12-01. Amounts are from the Foley ledger, which
+records the usage the API reports at the published prices.
 
 ### Three real bug-and-fix pairs
 
@@ -71,7 +96,7 @@ that fixed it (`fixtures/pairs/pairs.json`).
 
 | Issue | Runs | Result | Spend (S5) | Cause |
 | --- | --- | --- | --- | --- |
-| 9852 | 42; first verified on run 9 | `proof_verified`, `patch_verified` | $0.125794 (S5) | Verified. Runs 1 to 8 missed while the product was being fixed; see Limits. Runs 10 to 29 are the repeat runs below; runs 30 to 36 are the wave-5 fix runs and runs 37 to 42 the merged-code runs, in [Fix and Retake](#fix-and-retake-9852-wave-5) |
+| 9852 | 45; first verified on run 9 | `proof_verified`, `patch_verified` | $0.125794 (S5) | Verified. Runs 1 to 8 missed while the product was being fixed; see Limits. Runs 10 to 29 are the repeat runs below; runs 30 to 36 are the wave-5 fix runs, runs 37 to 42 the merged-code runs and runs 43 to 45 the final-code runs, in [Fix and Retake](#fix-and-retake-9852-wave-5) and [Final-code runs, 2026-12-01](#final-code-runs-2026-12-01) |
 | 10840 | 11 | not verified | $0.192960 | The failure needs Alt+R, K, Escape, Alt+R. Ember reached view mode and the laser but never pressed Escape, in 24 attempts over 8 runs. Key presses do not show in the recording |
 | 8418 | 5 | not verified | $0.039742 | The reporter asks for a label change. The fix instead turns the button green, adds an icon and disables it, and the label stays. No text condition from the report separates the two builds. Runs 4 and 5 were recorded as `failure_observed` for steps that the fixed build also showed; under the repaired rule they are `attempted_miss` |
 
@@ -125,11 +150,14 @@ before them.
   their retakes read `line`, but page requests that the origin lock blocked
   were counted as failed steps, so both patches were rejected
   (`retake_inconclusive`). PR #6 fixed that rule (test
-  `TC-FIX-8/origin-blocked`). On the final code (`main` `49de02d`), run 42
-  gave `proof_verified` and `patch_verified`, retake `failure_gone`, for
+  `TC-FIX-8/origin-blocked`). On `main` `49de02d`, run 42 gave
+  `proof_verified` and `patch_verified`, retake `failure_gone`, for
   $0.018453 in 250 s; run 41 was a `fixed_build_conflict` miss. Runs 39 and
   40 were `not_reproduced`. For these six runs the issue's case cap was
-  raised to $1.00 and then $1.50; the $9.00 stop did not change.
+  raised to $1.00 and then $1.50; the $9.00 stop did not change. On the
+  final retake code (`e092c4d`, after PRs #9 to #11), runs 43 to 45 gave one
+  more verified patch and are detailed in
+  [Final-code runs, 2026-12-01](#final-code-runs-2026-12-01).
 
 Sources: [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
 (runs 30 to 42), [`trace/9852/`](trace/9852/) (run 31),
@@ -138,7 +166,7 @@ Sources: [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
 
 ### Repeatability of 9852
 
-Each row is repeat runs of `foley run --pair 9852` on unchanged product code.
+Each row is repeat runs of `foley run --pair 9852` on unchanged product code, except the last row, which spans two revisions (`49de02d` and `e092c4d`).
 
 | Code | Runs verified | Cost per run | Pipeline time per run |
 | --- | --- | --- | --- |
@@ -146,15 +174,17 @@ Each row is repeat runs of `foley run --pair 9852` on unchanged product code.
 | After the review repair (`2e1fece`, `1e1a018`) | 6 of 10 | $0.004165 to $0.011802 verified; $0.013028 to $0.035714 missed | 65 to 107 s verified; 71 to 231 s missed |
 | Commit `17791cf`, before the repair | 5 of 5 as recorded | $0.005059 to $0.007482 | 59 to 76 s |
 | Commit `00e38f7`, before the repair | 3 of 5 as recorded | $0.013285 to $0.031716 | 111 to 182 s |
-| On the merged code (runs 37 to 42) | 3 of 6 reached a proof; 1 of 6 verified a patch (run 42, on the final code `49de02d`) | $0.018453 verified; $0.021442 to $0.028084 missed or rejected | 250 s verified; 196 to 287 s missed or rejected |
+| Across two revisions (runs 41 to 45: `49de02d` 1 of 2, `e092c4d` 1 of 3) | 2 of 5 verified a patch (run 42 on `49de02d`, run 44 on `e092c4d`) | $0.014918 to $0.018453 verified; $0.017223 to $0.025347 missed or rejected | 143 to 250 s verified; 110 to 196 s missed or rejected |
 
-- The wave-5 row is runs 30 to 36 and the merged-code row is runs 37 to 42,
-  both detailed in [Fix and Retake](#fix-and-retake-9852-wave-5) above; the
-  merged-code row is the current number. In the merged-code row, runs 37 and
-  38 reached a proof but both patches were rejected (`retake_inconclusive`)
-  by a retake defect that PR #6 fixed; on the final code (`main` `49de02d`)
+- The wave-5 row is runs 30 to 36, the merged-code runs 37 to 40 are detailed
+  in [Fix and Retake](#fix-and-retake-9852-wave-5) above, and the
+  two-revision row (runs 41 to 45) is the current number: on `main` `49de02d`
   run 41 missed (`fixed_build_conflict`) and run 42 verified
-  (`failure_gone`). In the second row, all
+  (`failure_gone`); on `e092c4d` (after PRs #9 to #11) run 43 was
+  `failure_observed`, run 44 verified a patch (retake `failure_gone`) and
+  run 45 reached a proof and was rejected (`invalid_patch`). Runs 37 and 38
+  reached a proof but both patches were rejected (`retake_inconclusive`)
+  by a retake defect that PR #6 fixed. In the second row, all
   six kept tests were read: each uses only keyboard, pointer and toolbar
   input.
 - The four misses after the repair: in two, Watch chose a wrong failure
@@ -234,7 +264,9 @@ scores each issue's latest run and reports the issue's total beside it.
   rejected: 10 because Ember's test passed on the bug build or failed on
   values unrelated to the condition, and 1 because the test errored. The
   2026-12-01 rerun below kept failing tests with no fixed-build control for 2
-  of the 11 issues in 10 of 10 runs and verified no patch.
+  of the 11 issues in 10 of 10 runs and verified no patch; the final-code
+  runs later on 2026-12-01 verified a patch on 10855 (see
+  [Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)).
 - All 25 misses are "failure not shown": reproduction ran, but the page never
   showed the condition's value.
 - The 8 held-out issues are among the 36 attempted, with their second-run
@@ -247,8 +279,10 @@ Sources: [`docs/evidence/census-summary.json`](docs/evidence/census-summary.json
 
 The retake rejected 4 patches that had passed Ember's own test and the
 nearby tests, because its replay on a page built from the patch still showed
-the failure. These are failing tests with no fixed-build control, and no
-open issue got a verified patch.
+the failure. These are failing tests with no fixed-build control. This
+rerun verified no patch; the final-code runs later on 2026-12-01 verified
+one, on open issue 10855 (see
+[Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)).
 
 Observer: orchestrator, Claude Code / Claude Opus 5.5; i7; 2026-12-01;
 target revision `eaa7fa3`. The 11 census issues that reached
@@ -283,9 +317,43 @@ target revision `eaa7fa3`. The 11 census issues that reached
 
 Source: [`docs/evidence/census-rerun-2026-12-01.json`](docs/evidence/census-rerun-2026-12-01.json).
 
+### Final-code runs, 2026-12-01
+
+Observer: orchestrator, Claude Code / Claude Opus 5.5; i7; 2026-12-01;
+target revision `eaa7fa3`. On the final retake code, issue 9852 ran three
+more times on `main` `e092c4d` (after PRs #9 to #11): run 43 was
+`failure_observed` (Ember's test did not show the failure, $0.024104,
+178 s); run 44 verified a patch (retake `failure_gone`, $0.014918, 143 s);
+run 45 reached a proof and was rejected (`invalid_patch`, $0.017223,
+110 s). Across two revisions, 9852 now has 2 verified of 5 runs
+(`49de02d`: 1 of 2, runs 41 to 42; `e092c4d`: 1 of 3, runs 43 to 45).
+
+Census issues 10855 and 9049 ran 4 tries each on the PR #12 head `3fc514d`
+(rejected retakes kept under `fix/rejected/<n>/` and shown on the replay
+page). Tries 1 to 3 used a $0.20 per-issue cap: 10855 was refused at Watch
+every time (`budget_refused`, $0) because its issue had already spent
+$0.190489 of the cap in the earlier rerun; 9049 kept a failing test twice
+(patch rejected `test_still_fails`, $0.024103; then `budget_refused` in the
+fix stage, $0.020249) and was refused at its cap on try 3. On try 4, with
+the per-issue cap raised to $0.40 (the $9.00 total stop unchanged), 10855
+verified a patch (`patch_verified`, retake `failure_gone`, $0.015356): the
+first patch was rejected by the retake (`retake_shows_failure`, the
+predicate expected `hand` and observed `diamond`) and kept at
+`fix/rejected/1/`; the second passed the kept test twice, the nearby tests
+and the retake. 9049 on try 4 kept a failing test and was rejected
+(`test_still_fails`, $0.025402).
+
+The 10855 patch has no fixed-build control and was checked by Foley, not
+reviewed by a person; it also changes behaviour (pressing H twice no longer
+returns to the previous tool), which a maintainer might not accept. This
+work spent $0.141355 (ledger 3,434,284 to 3,575,639 µUSD), equal to the sum
+of the run costs.
+
+Source: [`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json).
+
 ### Spend
 
-Total live spend: $3.434284 of the $10 event limit. Foley stops itself at
+Total live spend: $3.575639 of the $10 event limit. Foley stops itself at
 $9.00. The ledger baseline is 0. Source: `node bin/foley.mjs spend` on this
 repository's ledger, copied to
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
@@ -302,15 +370,18 @@ repository's ledger, copied to
 | 9852 wave-5 fix runs, 7 runs (one refused at no cost) | $0.097525 |
 | 9852 runs on the merged code (PR #5 and PR #6), 6 runs | $0.140371 |
 | Census rerun of 11 issues with the target profile, and repeats of 10855 and 9049 (2026-12-01) | $0.484691 |
-| Total | $3.434284 |
+| Final-code runs of 9852 and census issues 10855 and 9049 (2026-12-01) | $0.141355 |
+| Total | $3.575639 |
 
 Item amounts are ledger differences recorded in `logs/S3-RETURN.md`,
 `logs/S3b-RETURN.md`, `logs/S5-RETURN.md`, `logs/S6-RETURN.md`,
 `logs/S6b-RETURN.md`, [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
-for the two merged-code items and
+for the two merged-code items,
 [`docs/evidence/census-rerun-2026-12-01.json`](docs/evidence/census-rerun-2026-12-01.json)
-for the census-rerun item. They add
-up to the ledger total. The ledger is Foley's own record of the usage the API
+for the census-rerun item and
+[`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json)
+for the final-code item. They add
+up to the ledger total (3,575,639 µUSD). The ledger is Foley's own record of the usage the API
 reported; it was not checked against the provider's billing page.
 
 ### Measured Ember facts
@@ -339,8 +410,10 @@ The protocol probe ran on the project's own 16.56 s clip,
   27 and 29). That is a cache hit, and those runs cost less. The wave-5 demo
   run (run 31) reported 94,884 input tokens in total: 49,808 uncached and
   45,076 cached, so 47.5% of its input tokens were cached
-  ([`trace/9852/summary.json`](trace/9852/summary.json), where
-  `src/ember.mjs` stores the two counts separately).
+  ([`trace/9852/summary.json`](trace/9852/summary.json) records
+  `uncached_input_tokens`, `cached_input_tokens` and `total_input_tokens`;
+  the per-call records in `calls.json` keep the name `input_tokens` for the
+  uncached count, see [`trace/README.md`](trace/README.md)).
 - Prices: on every probe call the ledger cost equals the reported usage at
   $0.10 per million input tokens and $0.50 per million output tokens. The
   ledger prices cached input tokens at $0.004 per million, the published
@@ -380,10 +453,10 @@ and `logs/S3b-RETURN.md`.
   `src/target-profile.mjs`. The first census and held-out results above
   predate that change and ran without the notes and the rule; the
   2026-12-01 census rerun used them.
-- A verified patch is so far shown on one issue, 9852. Its title says the
-  eraser is switched to "via shortcut", so the report itself points at a
-  keyboard interaction. The issue body was not sent: Foley sends the
-  recording and the title, not the body. The function's name
+- A verified patch is so far shown on two issues, 9852 and 10855. On 9852,
+  its title says the eraser is switched to "via shortcut", so the report
+  itself points at a keyboard interaction. On both issues the body was not
+  sent: Foley sends the recording and the title, not the body. The function's name
   (`actionToggleEraserTool`), which the body names, first reaches Ember in
   a fix call inside a source excerpt from the model-free locate step
   (found with the search term `eraser`), never in a Watch, reproduction or
@@ -496,8 +569,10 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":3434284,"booked":0,"total":3434284,"per_stage":{"probe":5606,"watch":1273652,"repro":1692340,"prove":342957,"fix":105431}}
+{"baseline":0,"settled":3575639,"booked":0,"total":3575639,"per_stage":{"probe":5606,"watch":1296480,"repro":1704673,"prove":376620,"fix":177962}}
 ```
+
+The `per_stage` values do not sum to the total by 14,298 µUSD, a difference present in every earlier output.
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
 census and `eval` for the held-out set. Exit codes: 0 success or verified

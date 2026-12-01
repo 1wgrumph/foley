@@ -1,0 +1,494 @@
+{
+ "schema": "foley.live-final-code/1",
+ "date": "2026-12-01",
+ "observer": "orchestrator (Claude Code / Claude Opus 5.5), i7",
+ "target_revision": "eaa7fa3",
+ "runs": [
+  {
+   "issue": 9852,
+   "kind": "pair",
+   "run": 43,
+   "foley_revision": "e092c4d",
+   "note": "main after PR #11",
+   "verdict": "failure_observed",
+   "repro": "reproduced",
+   "fix_status": null,
+   "fix_reason": null,
+   "retake": null,
+   "cost_micro_usd": 24104,
+   "elapsed_ms": 178443,
+   "fix_rounds": []
+  },
+  {
+   "issue": 9852,
+   "kind": "pair",
+   "run": 44,
+   "foley_revision": "e092c4d",
+   "note": "main after PR #11",
+   "verdict": "proof_verified",
+   "repro": "reproduced",
+   "fix_status": "patch_verified",
+   "fix_reason": null,
+   "retake": "failure_gone",
+   "cost_micro_usd": 14918,
+   "elapsed_ms": 142575,
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "patch",
+     "reason": "accepted",
+     "retake": "failure_gone",
+     "predicate_value": "line"
+    }
+   ]
+  },
+  {
+   "issue": 9852,
+   "kind": "pair",
+   "run": 45,
+   "foley_revision": "e092c4d",
+   "note": "main after PR #11",
+   "verdict": "proof_verified",
+   "repro": "reproduced",
+   "fix_status": "patch_rejected",
+   "fix_reason": "invalid_patch",
+   "retake": null,
+   "cost_micro_usd": 17223,
+   "elapsed_ms": 110185,
+   "fix_rounds": [
+    {
+     "kind": "patch",
+     "reason": "malformed_output"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch"
+    }
+   ]
+  },
+  {
+   "issue": 10855,
+   "kind": "census",
+   "try": 1,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.2,
+   "verdict": "attempted_miss",
+   "stages": {
+    "watch": "budget_refused",
+    "report": "ok"
+   },
+   "fix_status": null,
+   "fix_reason": null,
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 0,
+   "issue_cumulative_micro_usd": 190489,
+   "predicate": null,
+   "fix_rounds": [],
+   "summary": null
+  },
+  {
+   "issue": 9049,
+   "kind": "census",
+   "try": 1,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.2,
+   "verdict": "failing_test_no_control",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "red_test",
+    "fix": "patch_rejected",
+    "report": "ok"
+   },
+   "fix_status": "patch_rejected",
+   "fix_reason": "test_still_fails",
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 24103,
+   "issue_cumulative_micro_usd": 172956,
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   },
+   "fix_rounds": [
+    {
+     "kind": "patch",
+     "reason": "malformed_output"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    }
+   ],
+   "summary": null
+  },
+  {
+   "issue": 10855,
+   "kind": "census",
+   "try": 2,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.2,
+   "verdict": "attempted_miss",
+   "stages": {
+    "watch": "budget_refused",
+    "report": "ok"
+   },
+   "fix_status": null,
+   "fix_reason": null,
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 0,
+   "issue_cumulative_micro_usd": 190489,
+   "predicate": null,
+   "fix_rounds": [],
+   "summary": null
+  },
+  {
+   "issue": 9049,
+   "kind": "census",
+   "try": 2,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.2,
+   "verdict": "failing_test_no_control",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "red_test",
+    "fix": "patch_rejected",
+    "report": "ok"
+   },
+   "fix_status": "patch_rejected",
+   "fix_reason": "budget_refused",
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 20249,
+   "issue_cumulative_micro_usd": 193205,
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   },
+   "fix_rounds": [
+    {
+     "kind": "patch",
+     "reason": "malformed_output"
+    },
+    {
+     "kind": "grep"
+    }
+   ],
+   "summary": null
+  },
+  {
+   "issue": 10855,
+   "kind": "census",
+   "try": 3,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.2,
+   "verdict": "attempted_miss",
+   "stages": {
+    "watch": "budget_refused",
+    "report": "ok"
+   },
+   "fix_status": null,
+   "fix_reason": null,
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 0,
+   "issue_cumulative_micro_usd": 190489,
+   "predicate": null,
+   "fix_rounds": [],
+   "summary": null
+  },
+  {
+   "issue": 9049,
+   "kind": "census",
+   "try": 3,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.2,
+   "verdict": "attempted_miss",
+   "stages": {
+    "watch": "budget_refused",
+    "report": "ok"
+   },
+   "fix_status": null,
+   "fix_reason": null,
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 0,
+   "issue_cumulative_micro_usd": 193205,
+   "predicate": null,
+   "fix_rounds": [],
+   "summary": null
+  },
+  {
+   "issue": 10855,
+   "kind": "census",
+   "try": 4,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.4,
+   "verdict": "failing_test_no_control",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "red_test",
+    "fix": "patch_verified",
+    "report": "ok"
+   },
+   "fix_status": "patch_verified",
+   "fix_reason": null,
+   "retake": "failure_gone",
+   "rejected_retakes": 1,
+   "cost_micro_usd": 15356,
+   "issue_cumulative_micro_usd": 205845,
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "appState",
+    "path": [
+     "activeTool",
+     "type"
+    ],
+    "expected": "hand",
+    "observed": "diamond"
+   },
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "retake_shows_failure",
+     "retake": "shows_failure",
+     "predicate_value": "diamond"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "accepted",
+     "retake": "failure_gone",
+     "predicate_value": "hand"
+    }
+   ],
+   "summary": "Ignore key-repeat for tool shortcuts and make hand tool idempotent so holding H does not toggle back to previous tool"
+  },
+  {
+   "issue": 9049,
+   "kind": "census",
+   "try": 4,
+   "foley_revision": "3fc514d",
+   "note": "PR #12 head (rejected retakes kept)",
+   "per_issue_cap_usd": 0.4,
+   "verdict": "failing_test_no_control",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "red_test",
+    "fix": "patch_rejected",
+    "report": "ok"
+   },
+   "fix_status": "patch_rejected",
+   "fix_reason": "test_still_fails",
+   "retake": null,
+   "rejected_retakes": 0,
+   "cost_micro_usd": 25402,
+   "issue_cumulative_micro_usd": 218607,
+   "predicate": {
+    "kind": "canvas_state",
+    "source": "elements",
+    "path": [
+     0,
+     "isDeleted"
+    ],
+    "expected": true,
+    "observed": false
+   },
+   "fix_rounds": [
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "grep"
+    },
+    {
+     "kind": "read"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    },
+    {
+     "kind": "reminder"
+    },
+    {
+     "kind": "patch",
+     "reason": "invalid_patch"
+    },
+    {
+     "kind": "patch",
+     "reason": "test_still_fails"
+    }
+   ],
+   "summary": null
+  }
+ ],
+ "ledger": {
+  "before_micro_usd": 3434284,
+  "after_micro_usd": 3575639,
+  "spent_micro_usd": 141355
+ }
+}
