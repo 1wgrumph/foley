@@ -72,6 +72,7 @@ const SMOKE_SYSTEM = (runner) =>
 		"Follow the app and test notes you just gave exactly: render the app as test_notes describes,",
 		"send one keyboard input whose key appears in app_notes, and assert one observable change caused by that input.",
 		"You may also revise app_notes and test_notes if the runner output shows they were wrong; reply with the whole corrected notes together with the smoke test.",
+		"Use only static top-level import declarations for target modules; do not use dynamic import( or require(. Every module path you import from the target must appear in test_notes, so a passing self-check proves the notes' paths load.",
 		"Reply",
 		`with one JSON object: {"code":"...","filename":"${SMOKE_FILENAME}","assertion":"<name>"},`,
 		"where the name has only letters, digits, _ . or - and at most 64 characters.",
@@ -218,6 +219,35 @@ function validSmoke(output) {
 		typeof output.assertion === "string" &&
 		/^[A-Za-z0-9_.-]{1,64}$/.test(output.assertion)
 	);
+}
+
+// A tryImport-style fallback hides a missing module behind a caught
+// dynamic import, so a passing self-check would prove nothing about the
+// notes' paths. Only static top-level imports are allowed for target
+// modules, and every target import must be named in test_notes.
+function hasDynamicImport(code) {
+	return /\bimport\s*\(/.test(code) || /\brequire\s*\(/.test(code);
+}
+
+function staticImportSpecs(code) {
+	const specs = [];
+	for (const m of code.matchAll(
+		/\bimport\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g,
+	))
+		specs.push(m[1]);
+	for (const m of code.matchAll(
+		/\bexport\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g,
+	))
+		specs.push(m[1]);
+	return specs;
+}
+
+function firstMissingImport(code, testNotes) {
+	for (const spec of staticImportSpecs(code)) {
+		if (spec.startsWith("node:")) continue;
+		if (!testNotes.includes(spec)) return spec;
+	}
+	return null;
 }
 
 export function validateNotesFile(doc) {
@@ -715,6 +745,25 @@ export async function generateNotes({
 				smokeFeedback = {
 					reason: "seeds_state",
 					rule: "reach the state only through input; do not use any of refused_test_calls",
+				};
+				smokeMessages.push(...reask(output, smokeFeedback.rule));
+				continue;
+			}
+			if (hasDynamicImport(output.code)) {
+				smokeRounds++;
+				smokeFeedback = {
+					reason: "dynamic_import",
+					rule: "use only static top-level import declarations for target modules; do not use dynamic import( or require(",
+				};
+				smokeMessages.push(...reask(output, smokeFeedback.rule));
+				continue;
+			}
+			const missing = firstMissingImport(output.code, testNotesCurrent);
+			if (missing !== null) {
+				smokeRounds++;
+				smokeFeedback = {
+					reason: "import_not_in_notes",
+					rule: `import "${missing}" is not named in test_notes; every module path you import from the target must appear in test_notes`,
 				};
 				smokeMessages.push(...reask(output, smokeFeedback.rule));
 				continue;
