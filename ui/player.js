@@ -415,8 +415,22 @@ function costMeter(run) {
 	meter.append(empty(`${label} ${money(cap)}`));
 }
 
+// Which target notes the run used, in one line (wave 16 provenance).
+function notesLine(run) {
+	const text =
+		run.notes?.source === "ember"
+			? `Notes: ember (model ${run.notes.model}, file sha256 ${run.notes.file_sha256})`
+			: "Notes: manifest";
+	const section = byId("predicate").closest("section");
+	section.querySelector('[data-testid="notes-provenance"]')?.remove();
+	const line = element("p", text, "muted");
+	line.dataset.testid = "notes-provenance";
+	section.prepend(line);
+}
+
 function evidence(data) {
 	const { run } = data;
+	notesLine(run);
 	const pred = run.predicate;
 	const shown = (v) => (typeof v === "string" ? v : JSON.stringify(v));
 	byId("predicate").replaceChildren(
@@ -715,6 +729,28 @@ function rejectedPanel({ run, fix }) {
 	);
 }
 
+// The draft pull request, when one was written: its text as escaped text,
+// and a download link for the combined patch, embedded like other media.
+function draftPanel(data) {
+	const section = byId("draft-pr");
+	if (!section) return;
+	const draft = data.upstream ?? null;
+	section.hidden = !draft;
+	if (!draft) return;
+	byId("draft-pr-body").replaceChildren(element("span", draft.text));
+	const href = asset("upstream/changes.patch");
+	const linkBox = byId("draft-pr-link");
+	if (!href) {
+		linkBox.replaceChildren();
+		return;
+	}
+	const link = element("a", "Download changes.patch");
+	link.href = href;
+	link.download = "changes.patch";
+	link.dataset.testid = "draft-pr-download";
+	linkBox.replaceChildren(link);
+}
+
 byId("play-both").addEventListener("click", () => {
 	for (const media of document.querySelectorAll(".retake video")) {
 		media.currentTime = 0;
@@ -765,6 +801,7 @@ function draw(data) {
 	fixPanel(data);
 	retakePanel(data);
 	rejectedPanel(data);
+	draftPanel(data);
 	const index = follow
 		? latestCapture()
 		: moments.findIndex(

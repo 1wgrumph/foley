@@ -685,12 +685,14 @@ footer.shell {
 }
 .retake,
 .retake-rejected,
-.fix {
+.fix,
+.draft-pr {
 	margin-top: 26px;
 }
 .retake .section-head,
 .retake-rejected .section-head,
-.fix .section-head {
+.fix .section-head,
+.draft-pr .section-head {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
@@ -748,6 +750,17 @@ footer.shell {
 .fix-turns {
 	padding-left: 22px;
 	font: 13px / 1.7 var(--mono);
+}
+.draft-pr pre {
+	min-width: 0;
+}
+#draft-pr-link {
+	margin: 10px 0 0;
+	font-size: 14px;
+}
+#draft-pr-link a {
+	color: var(--accent);
+	text-underline-offset: 3px;
 }
 @media (max-width: 700px) {
 	.retake-pair,

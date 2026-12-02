@@ -550,12 +550,20 @@ curl -fsSL https://github.com/user-attachments/assets/c0901eb0-3b82-46a8-a883-64
   -o media/cache/de0b3bde075388266bcf5bc9818d194f37e928e925b12be65557ddf58da9279c.mp4
 echo "de0b3bde075388266bcf5bc9818d194f37e928e925b12be65557ddf58da9279c  media/cache/de0b3bde075388266bcf5bc9818d194f37e928e925b12be65557ddf58da9279c.mp4" | sha256sum -c -
 node bin/foley.mjs baseline 0
+node bin/foley.mjs notes --target out/pairs/9852/bug --out target-notes.json --case-budget 100000 --dry-run
+node bin/foley.mjs notes --target out/pairs/9852/bug --out target-notes.json --case-budget 100000
 node bin/foley.mjs run --pair 9852 \
   --recording media/cache/de0b3bde075388266bcf5bc9818d194f37e928e925b12be65557ddf58da9279c.mp4 \
   --case-budget 400000 --dry-run
+node bin/foley.mjs run --pair 9852 \
+  --recording media/cache/de0b3bde075388266bcf5bc9818d194f37e928e925b12be65557ddf58da9279c.mp4 \
+  --case-budget 400000 --notes target-notes.json --dry-run
 ```
 
-The dry run prints `dry run: issue 9852 ready; no model call made` and makes
+The notes dry run makes no model call and writes nothing; the next line is
+the generation step that writes `target-notes.json` from the pair build's
+bug checkout (`out/pairs/9852/bug`). The run dry run prints
+`dry run: issue 9852 ready; no model call made` and makes
 no model call. A run refuses with `baseline_unset` until the baseline is
 recorded. The live run is the same command without `--dry-run`. It needs
 `MODEL_API_KEY` in the environment and `FOLEY_OFFLINE` unset; it was not run
@@ -575,7 +583,10 @@ every live run, it printed:
 The `per_stage` values do not sum to the total by 14,298 µUSD, a difference present in every earlier output.
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
-census and `eval` for the held-out set. Exit codes: 0 success or verified
+census, `eval` for the held-out set, `notes` for `foley.notes/1` from the
+target checkout alone (`run`, `backlog` and `eval` take `--notes FILE` to use
+Ember-written notes instead of the manifest's), and `draft-pr` for a verified
+run's pull-request draft. Exit codes: 0 success or verified
 proof, 1 finished without a verified proof, 2 refused before any model call,
 3 error.
 

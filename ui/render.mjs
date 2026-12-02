@@ -167,15 +167,35 @@ export async function snapshot(root, inline) {
 		)
 			throw new Error("Invalid action explanation");
 	}
-	const [proof, replay, census, source, fixText] = await Promise.all([
-		optional(root, "proof.json"),
-		optional(root, "replay.json"),
-		optional(root, "census.json"),
-		run.test?.path ? optional(root, run.test.path) : null,
-		optional(root, "fix.json"),
-	]);
+	const [proof, replay, census, source, fixText, draftText, draftPatch] =
+		await Promise.all([
+			optional(root, "proof.json"),
+			optional(root, "replay.json"),
+			optional(root, "census.json"),
+			run.test?.path ? optional(root, run.test.path) : null,
+			optional(root, "fix.json"),
+			optional(root, "upstream/PULL_REQUEST.md"),
+			optional(root, "upstream/changes.patch"),
+		]);
 	const fixRecord = fixText === null ? null : JSON.parse(fixText);
+	// The draft pull request, when one was written: its text only when no
+	// line has a credential shape, beside the patch embedded like other
+	// media. A credential-shaped draft shows no section.
+	const upstream =
+		draftText === null || hasCredentialShape(draftText)
+			? null
+			: { text: draftText };
 	const assets = Object.create(null);
+	if (upstream && draftPatch !== null && !hasCredentialShape(draftPatch)) {
+		const name = "upstream/changes.patch";
+		if (inline) {
+			assets[name] =
+				`data:text/plain;base64,${Buffer.from(draftPatch, "utf8").toString("base64")}`;
+		} else {
+			assets[name] =
+				`/media/${name.split("/").map(encodeURIComponent).join("/")}`;
+		}
+	}
 	for (const name of new Set([
 		...mediaPaths(run),
 		...rejectedPaths(run, fixRecord),
@@ -226,6 +246,7 @@ export async function snapshot(root, inline) {
 				report.rerun_without_ember && exits(report.rerun_without_ember),
 		},
 		fix: run.fix ? await fixView(root, run) : null,
+		upstream,
 		observed: reproduction?.observed,
 		reproStatus: reproduction?.status,
 		candidates: await censusRows(root, JSON.parse(census), run, inline),
@@ -322,16 +343,21 @@ export async function replayPage(data, live = false) {
 		.replace("@@DATA@@", () => json);
 }
 
-export async function renderReplay(runDir) {
+// Renders the snapshot to a run-folder page. `replay.html` is core-proof
+// inventory, so a draft-enabled copy is rendered under another name beside
+// it; the original page is never overwritten.
+export async function renderReplay(runDir, name = "replay.html") {
+	if (!insideRun(name)) throw new Error("Invalid replay page name");
 	const root = await realpath(runDir);
 	const page = await replayPage(await snapshot(root, true));
 	const temp = join(root, `.replay-${randomUUID()}.tmp`);
 	try {
 		await writeFile(temp, page, { flag: "wx" });
-		await rename(temp, join(root, "replay.html"));
+		await rename(temp, join(root, name));
 	} finally {
 		await unlink(temp).catch((error) => {
 			if (error.code !== "ENOENT") throw error;
 		});
 	}
+	return name;
 }
