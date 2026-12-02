@@ -36,7 +36,10 @@ const GREP_CHARS = 200;
 const MAX_SELF_CHECK_ROUNDS = 3;
 const SMOKE_FILENAME = "regression.test.mjs";
 const SMOKE_OUTPUT_TOKENS = 8000;
-const MAX_CODE_BYTES = 64 * 1024;
+// F05: the serialized notes document (smoke test plus the two bounded
+// notes and metadata) must fit the 64 KiB loading limit, so the smoke
+// test itself is capped below that with headroom for the rest.
+const MAX_CODE_BYTES = 48 * 1024;
 const FEEDBACK_CHARS = 4000;
 export const NOTES_CASE = "notes";
 
@@ -141,13 +144,64 @@ export function validateReply(output) {
 
 const SELF_CHECK_STATUSES = new Set(["passed", "failed", "unavailable"]);
 
+// F06: rounds are status-specific. `passed` requires an executed round,
+// `unavailable` means no round ran, `failed` covers both a budget refusal
+// before any round and exercised rounds.
 function validSelfCheck(value) {
 	return (
 		isRecord(value) &&
 		SELF_CHECK_STATUSES.has(value.status) &&
 		isCount(value.rounds) &&
-		value.rounds <= MAX_SELF_CHECK_ROUNDS
+		value.rounds <= MAX_SELF_CHECK_ROUNDS &&
+		(value.status !== "passed" || value.rounds >= 1) &&
+		(value.status !== "unavailable" || value.rounds === 0)
 	);
+}
+
+// F01: a clean exit is not enough. Require TAP evidence of at least one
+// executed, passing test (`ok` without SKIP/TODO, not counting the
+// runner's file-level `ok` for the test file itself) and no failure. An
+// exit-0 run with no test or only skipped tests is a failure, not `passed`.
+function hasPassingEvidence(output) {
+	const lines = String(output ?? "").split(/\r?\n/);
+	let passing = 0;
+	let anyOk = false;
+	let failed = false;
+	for (const line of lines) {
+		if (/^\s*not ok\s+\d+\b/.test(line)) failed = true;
+		if (/^\s*ok\s+\d+\b/.test(line)) {
+			anyOk = true;
+			if (!/#\s*(SKIP|TODO)\b/i.test(line) && !line.includes(SMOKE_FILENAME))
+				passing++;
+		}
+	}
+	if (failed) return false;
+	if (passing >= 1) {
+		const summary = lines
+			.map((line) => line.match(/^\s*#\s*pass\s+(\d+)/))
+			.find((match) => match);
+		if (summary && Number(summary[1]) < 1) return false;
+		return true;
+	}
+	if (anyOk) return false;
+	const pass = lines
+		.map((line) => line.match(/^\s*#\s*pass\s+(\d+)/))
+		.find((match) => match);
+	const fail = lines
+		.map((line) => line.match(/^\s*#\s*fail\s+(\d+)/))
+		.find((match) => match);
+	return Boolean(
+		pass && Number(pass[1]) >= 1 && (!fail || Number(fail[1]) === 0),
+	);
+}
+
+// F02: filter the complete runner diagnostic for credential shapes before
+// truncating and feeding it back, like the grep/read paths.
+function boundedSample(text) {
+	const full = String(text ?? "");
+	if (hasCredentialShape(full))
+		return "[runner output withheld: contained a credential shape]";
+	return full.slice(-FEEDBACK_CHARS);
 }
 
 function validSmoke(output) {
@@ -246,6 +300,9 @@ export async function loadNotesFile(path) {
 	const reason = validateNotesFile(doc);
 	if (reason)
 		throw new Refusal("notes_invalid", `--notes file is invalid: ${reason}`);
+	// F06: legacy notes without self_check are unavailable, never refused.
+	if (doc.self_check === undefined)
+		doc.self_check = { status: "unavailable", rounds: 0 };
 	return {
 		appNotes: doc.app_notes,
 		testNotes: doc.test_notes,
@@ -609,11 +666,10 @@ export async function generateNotes({
 			});
 		let smokeRounds = 0;
 		let passed = null;
-		let stopped = false;
+		let sandboxFailed = false;
 		for (let round = 0; round < MAX_SELF_CHECK_ROUNDS; round++) {
 			const reply = await smokeCall();
 			if (reply?.status === "budget_refused") {
-				stopped = true;
 				break;
 			}
 			if (reply?.status === "malformed_output") {
@@ -626,7 +682,6 @@ export async function generateNotes({
 				continue;
 			}
 			if (reply?.status !== "ok") {
-				stopped = true;
 				break;
 			}
 			const output = reply.output;
@@ -665,26 +720,36 @@ export async function generateNotes({
 				continue;
 			}
 			smokeRounds++;
-			const run = await runSmoke(output.code);
-			if (run.exitCode === 0 && !run.timedOut) {
+			// F07: sandbox setup or execution failures are typed
+			// unavailable self-checks; the notes are still written.
+			let run;
+			try {
+				run = await runSmoke(output.code);
+			} catch {
+				sandboxFailed = true;
+				break;
+			}
+			if (
+				run.exitCode === 0 &&
+				!run.timedOut &&
+				hasPassingEvidence(run.output)
+			) {
 				passed = output.code;
 				break;
 			}
-			const reason = run.timedOut
-				? "timeout"
-				: run.exitCode === 0
-					? "wrong_predicate"
-					: "test_error";
+			const reason = run.timedOut ? "timeout" : "test_error";
 			smokeFeedback = {
 				reason,
-				output: (run.output ?? "").slice(-FEEDBACK_CHARS),
+				output: boundedSample(run.output),
 			};
 			smokeMessages.push(
 				...reask(output, JSON.stringify({ earlier_round: smokeFeedback })),
 			);
 			if (!revisedNotes && round === MAX_SELF_CHECK_ROUNDS - 1) break;
 		}
-		if (passed) {
+		if (sandboxFailed) {
+			selfCheck = { status: "unavailable", rounds: 0 };
+		} else if (passed) {
 			selfCheck = { status: "passed", rounds: smokeRounds };
 			smokeTest = passed;
 		} else {
@@ -705,7 +770,10 @@ export async function generateNotes({
 		...(smokeTest !== undefined && { smoke_test: smokeTest }),
 	};
 	// The assembled document is validated as a whole before it is
-	// returned, like a file this code will later load.
+	// returned, like a file this code will later load. F05: never return a
+	// document whose written form exceeds the loading limit.
 	if (validateNotesFile(doc)) return { status: "malformed_output" };
+	if (Buffer.byteLength(`${JSON.stringify(doc, null, 2)}\n`) > MAX_NOTES_BYTES)
+		return { status: "malformed_output" };
 	return { status: "ok", doc };
 }

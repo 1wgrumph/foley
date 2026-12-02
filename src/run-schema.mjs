@@ -272,12 +272,15 @@ export const fixArtifacts = (fix) =>
 // and the model; manifest runs carry neither.
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const SELF_CHECK_STATUSES = new Set(["passed", "failed", "unavailable"]);
+// F06: status-specific rounds, matching src/notes.mjs validSelfCheck.
 const isValidSelfCheck = (v) =>
 	isObject(v) &&
 	SELF_CHECK_STATUSES.has(v.status) &&
 	Number.isSafeInteger(v.rounds) &&
 	v.rounds >= 0 &&
-	v.rounds <= 3;
+	v.rounds <= 3 &&
+	(v.status !== "passed" || v.rounds >= 1) &&
+	(v.status !== "unavailable" || v.rounds === 0);
 export function validNotes(notes) {
 	if (!isObject(notes)) return false;
 	if (notes.source === "manifest") {

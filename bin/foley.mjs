@@ -64,7 +64,8 @@ const HELP = `usage: foley <command> [options]
   eval [--labels FILE] [--budget-usd USD] [--max-issues N] [--dry-run]
       [--target DIR --app-origin URL --runner NAME and the backlog options]
       [--notes FILE]
-  notes --target DIR --out FILE [--case-budget MICRO_USD] [--runner NAME] [--live] [--dry-run]
+  notes --target DIR --out FILE [--case-budget MICRO_USD] [--runner NAME]
+      [--memory-mib MIB] [--live] [--dry-run]
       (Ember writes foley.notes/1 from the target checkout alone)
   spend [--dry-run]
   baseline <micro-usd>
@@ -95,6 +96,7 @@ const OPTIONS = {
 	out: { type: "string" },
 	"budget-usd": { type: "string" },
 	"per-issue-usd": { type: "string" },
+	"memory-mib": { type: "string" },
 	version: { type: "boolean" },
 };
 const MEDIA_EXT = {
@@ -118,6 +120,11 @@ function withNotes(o, notes) {
 	if (notes) {
 		o.appNotes = notes.appNotes;
 		o.testNotes = notes.testNotes;
+		// F06: legacy notes without self_check are recorded as unavailable.
+		const selfCheck = notes.doc.self_check ?? {
+			status: "unavailable",
+			rounds: 0,
+		};
 		o.notes = {
 			source: "ember",
 			file_sha256: notes.fileSha256,
@@ -125,7 +132,7 @@ function withNotes(o, notes) {
 			// The notes' own revision, which may differ from the run's when
 			// the notes were generated at the bug revision of a pair.
 			target_revision: notes.doc.target_revision,
-			...(notes.doc.self_check && { self_check: notes.doc.self_check }),
+			self_check: selfCheck,
 		};
 	} else o.notes = { source: "manifest" };
 	return o;
@@ -133,9 +140,14 @@ function withNotes(o, notes) {
 
 // A notes file whose self-check did not pass is still used, but the run says so.
 function maybeWarn(notes) {
-	if (notes?.doc?.self_check && notes.doc.self_check.status !== "passed") {
+	if (!notes) return;
+	const selfCheck = notes.doc.self_check ?? {
+		status: "unavailable",
+		rounds: 0,
+	};
+	if (selfCheck.status !== "passed") {
 		console.warn(
-			`warning: notes self-check ${notes.doc.self_check.status} in ${notes.doc.self_check.rounds} round(s); notes have not passed a smoke test`,
+			`warning: notes self-check ${selfCheck.status} in ${selfCheck.rounds} round(s); notes have not passed a smoke test`,
 		);
 	}
 }
@@ -524,14 +536,32 @@ async function notesCmd(extra, v) {
 	// No run lock: the ledger's own lock serialises spend, and `--out` is a
 	// standalone file that no stage journal owns.
 	const runner = v.runner ?? "node-test";
+	// F04: an explicit --memory-mib overrides the profile default so the
+	// smoke test can use the same limit prove uses for the checkout.
+	let memoryMiB = null;
+	if (v["memory-mib"] !== undefined) {
+		memoryMiB = integer(v["memory-mib"]);
+		if (!Number.isSafeInteger(memoryMiB) || memoryMiB < 256 || memoryMiB > 8192)
+			throw new Refusal(
+				"bad_argument",
+				"--memory-mib must be a positive integer of MiB between 256 and 8192",
+			);
+	}
 	let refusedTestCalls = [];
-	let memoryMiB = 256;
+	let profile = null;
 	try {
-		const profile = targetProfile();
+		profile = targetProfile();
+	} catch (error) {
+		// F03: only an absent manifest is optional. An invalid manifest means
+		// the restrictions could not be validated, so never run a smoke test.
+		if (error?.code !== "pair_missing") throw error;
+		profile = null;
+	}
+	if (profile) {
 		refusedTestCalls = profile.refusedTestCalls ?? [];
-		memoryMiB = profile.memoryMiB ?? 256;
-	} catch {
-		// A missing manifest is not a notes failure; the self-check just has no rule.
+		memoryMiB ??= profile.memoryMiB ?? 256;
+	} else {
+		memoryMiB ??= 256;
 	}
 	const result = await generateNotes({
 		targetDir: target,

@@ -1996,7 +1996,13 @@ test("TC-NOTES-29", async () => {
 			);
 			try {
 				const result = await child.done;
-				assert.equal(result.code, 0, result.stderr);
+				// Hosts without unshare refuse later in preflight with
+				// tool_absent; the legacy warning still prints before that.
+				assert.ok(
+					result.code === 0 ||
+						(result.code === 2 && result.stderr.includes("tool_absent")),
+					result.stderr,
+				);
 				assert.match(
 					result.stderr,
 					/warning: notes self-check unavailable in 0 round\(s\)/,

@@ -76,11 +76,14 @@ Text version:
    key binding is re-asked once and then refused. After the notes return, the
    same ledger case asks Ember for one smoke test that follows the notes
    exactly, runs it in the proof sandbox (`tools/isolate.sh` via `src/prove.mjs`)
-   on the `--target` checkout, feeds back bounded credential-filtered output,
-   and allows Ember to revise the notes and the smoke test; at most three
-   self-check rounds under the case budget. `foley.notes/1` records
-   `self_check` and the passing smoke test; a failed or unavailable
-   self-check is still written.
+   on the `--target` checkout, feeds back bounded credential-filtered output
+   (the complete diagnostic is filtered for credential shapes before it is
+   truncated), and allows Ember to revise the notes and the smoke test; at
+   most three self-check rounds under the case budget. `passed` requires
+   runner evidence of an executed passing test; `unavailable` covers a
+   missing sandbox, sandbox setup or execution failures and legacy notes
+   without `self_check`. `foley.notes/1` records `self_check` and the
+   passing smoke test; a failed or unavailable self-check is still written.
 4. After report, `src/run.mjs` writes the final run document, the static
    replay page, the artifact trace and the core-proof record. It writes
    `completion.json` last, and only after `checkCoreProof` passes. A run
