@@ -3,7 +3,15 @@
 // (`bin/foley.mjs`); recorded replies come from the fake server.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	lstatSync,
+	readdirSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -568,5 +576,395 @@ test("TC-NOTES-8", async () => {
 		validateRun(base),
 		true,
 		"pre-wave-16 runs without notes stay valid",
+	);
+});
+
+test("TC-NOTES-9", { timeout: 120000 }, async () => {
+	// F04: the loader bounds the file before reading, and files_read must be
+	// confidentiality-safe text. An oversized or credential-shaped notes
+	// file is a typed refusal before any model call, through `run --dry-run`.
+	const base = {
+		schema: "foley.notes/1",
+		app_notes: VALID_APP,
+		test_notes: VALID_TEST,
+		model: "muse-ember-1.0",
+		target_revision: "0000000000000000000000000000000000000001",
+		files_read: [],
+		cost_micro_usd: 0,
+		generated_at: "2026-12-01T00:00:00.000Z",
+	};
+	const badBodies = [
+		["oversized", { ...base, padding: "x".repeat(70_000) }],
+		["credential-files-read", { ...base, files_read: [credential] }],
+	];
+	for (const [label, body] of badBodies) {
+		await temporary((root) =>
+			withEmber(root, [notesReply()], async ({ server, env }) => {
+				const cli = entry("bin/foley.mjs");
+				const { target, revision } = pinFixture(root);
+				const fixed = pinFixture(root, "app-fixed");
+				const recording = join(root, "recording.mp4");
+				copyFileSync(clip, recording);
+				const probe = join(root, "probe.json");
+				writeJson(probe, {
+					video: { accepted: false },
+					audio: { accepted: false },
+				});
+				const notesFile = join(root, "notes.json");
+				writeJson(notesFile, body);
+				const child = startChild(
+					[
+						"--import",
+						fixture("stages", "loopback-only.mjs"),
+						cli,
+						"run",
+						"1",
+						"--issue-url",
+						"https://example.invalid/issues/1",
+						"--fixture",
+						"--recording",
+						recording,
+						"--target",
+						target,
+						"--revision",
+						revision,
+						"--fixed-target",
+						fixed.target,
+						"--app-origin",
+						"http://127.0.0.1:1",
+						"--runner",
+						"node-test",
+						"--case-budget",
+						"100000",
+						"--probe",
+						probe,
+						"--notes",
+						notesFile,
+						"--dry-run",
+					],
+					{ cwd: root, env },
+				);
+				try {
+					const result = await child.done;
+					assert.equal(
+						result.code,
+						2,
+						`${label}: invalid notes file must refuse with exit 2`,
+					);
+					assert.match(result.stderr, /notes/, label);
+					assert.equal(server.requests.length, 0, label);
+				} finally {
+					await child.stop();
+				}
+			}),
+		);
+	}
+});
+
+test("TC-NOTES-10", { timeout: 120000 }, async () => {
+	// F05: notes generation refuses a dirty checkout before any model call;
+	// the recorded revision must name the inspected (committed) source.
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			writeFileSync(join(target, "logic.mjs"), "modified fixture content\n");
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+			]);
+			try {
+				const result = await child.done;
+				assert.equal(result.code, 2, result.stderr);
+				assert.match(result.stderr, /clean/, result.stderr);
+				assert.equal(server.requests.length, 0);
+				assert.equal(existsSync(out), false);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
+
+test("TC-NOTES-11", { timeout: 240000 }, async () => {
+	// F05 (consuming): a run over notes generated at a different revision
+	// still completes; the notes revision is recorded in the provenance.
+	await temporary((root) =>
+		withApps(root, ({ bug }) => {
+			const watchReply = modelReply(archive);
+			const reproReply = modelReply({
+				actions: archive.steps,
+				done: true,
+				verdict: "reproduced",
+			});
+			const proveReply = modelReply({
+				code: proofCode,
+				filename: "regression.test.mjs",
+				assertion: "archive-status",
+			});
+			return withEmber(
+				root,
+				[watchReply, reproReply, proveReply, modelReply(rightFix)],
+				async ({ env }) => {
+					const cli = entry("bin/foley.mjs");
+					const { target, revision } = pinFixture(root);
+					const fixed = pinFixture(root, "app-fixed");
+					const probe = join(root, "probe.json");
+					writeJson(probe, {
+						video: { accepted: false },
+						audio: { accepted: false },
+					});
+					const recording = join(root, "recording.mp4");
+					copyFileSync(clip, recording);
+					const notesRevision = "f".repeat(40);
+					const notesFile = join(root, "notes.json");
+					writeJson(notesFile, {
+						schema: "foley.notes/1",
+						app_notes: "Custom app note for the Archive demo.",
+						test_notes: "Custom test note for the Archive demo.",
+						model: "muse-ember-1.0",
+						target_revision: notesRevision,
+						files_read: ["logic.mjs"],
+						cost_micro_usd: 5,
+						generated_at: "2026-12-01T00:00:00.000Z",
+					});
+					const child = startChild(
+						[
+							"--import",
+							fixture("stages", "loopback-only.mjs"),
+							cli,
+							"run",
+							"1",
+							"--issue-url",
+							"https://example.invalid/issues/1",
+							"--fixture",
+							"--recording",
+							recording,
+							"--target",
+							target,
+							"--revision",
+							revision,
+							"--fixed-target",
+							fixed.target,
+							"--app-origin",
+							bug.origin,
+							"--runner",
+							"node-test",
+							"--case-budget",
+							"100000",
+							"--probe",
+							probe,
+							"--notes",
+							notesFile,
+						],
+						{ cwd: root, env },
+					);
+					try {
+						const result = await child.done;
+						assert.equal(result.code, 0, result.stderr);
+						const run = readJson(join(root, "out", "runs", "1", "run.json"));
+						assert.equal(run.notes.source, "ember");
+						assert.equal(run.notes.target_revision, notesRevision);
+					} finally {
+						await child.stop();
+					}
+				},
+			);
+		}),
+	);
+});
+
+test("TC-NOTES-12", { timeout: 240000 }, async () => {
+	// F06: concurrent generations attribute cost to their own calls: each
+	// carries a distinct case id, and each document's cost equals its own
+	// generation's trace events.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), notesReply(), notesReply(), notesReply()],
+			async ({ env }) => {
+				const { target } = pinFixture(root);
+				const outA = join(root, "a.json");
+				const outB = join(root, "b.json");
+				const args = (out) => [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+				];
+				const childA = notesChild(root, env, args(outA));
+				const childB = notesChild(root, env, args(outB));
+				const [resA, resB] = await Promise.all([
+					childA.done,
+					childB.done,
+				]);
+				assert.equal(resA.code, 0, resA.stderr);
+				assert.equal(resB.code, 0, resB.stderr);
+				const trace = readFileSync(
+					join(root, "out", "trace.jsonl"),
+					"utf8",
+				)
+					.trim()
+					.split("\n")
+					.filter(Boolean)
+					.map(JSON.parse);
+				const notesEvents = trace.filter((e) => e.stage === "notes");
+				const caseIds = [...new Set(notesEvents.map((e) => e.caseId))];
+				assert.ok(
+					caseIds.length >= 2,
+					`concurrent generations must use distinct case ids, saw ${caseIds}`,
+				);
+				const costOf = (id) =>
+					notesEvents
+						.filter((e) => e.caseId === id)
+						.reduce(
+							(sum, e) => sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
+							0,
+						);
+				const costs = [readJson(outA).cost_micro_usd, readJson(outB).cost_micro_usd];
+				const sums = caseIds.map(costOf);
+				assert.deepEqual(
+					[...costs].sort((a, b) => a - b),
+					[...sums].sort((a, b) => a - b),
+					"each document's cost must equal its own generation's events",
+				);
+			},
+		),
+	);
+});
+
+test("TC-NOTES-13", { timeout: 240000 }, async () => {
+	// F09: a budget refusal after the generation started (one request
+	// already sent) is reported as exhaustion with its spend, not as a
+	// refusal before any request.
+	const script = () => [modelReply({ grep: "Archive" }), notesReply()];
+	let budget;
+	await temporary((root) =>
+		withEmber(root, script(), async ({ env }) => {
+			// Trial run: learn the first call's reservation bound from the
+			// prompt record it leaves.
+			const { target } = pinFixture(root);
+			const out = join(root, "trial.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+			]);
+			assert.equal((await child.done).code, 0);
+			const first = readdirSync(join(root, "out", "prompts"))
+				.map((name) => readJson(join(root, "out", "prompts", name)))
+				.find((record) => record.messages.length === 2);
+			assert.ok(first, "the trial must leave a two-message prompt record");
+			const priced = JSON.stringify({
+				model: "muse-ember-1.0",
+				messages: first.messages,
+				max_completion_tokens: first.max_completion_tokens,
+				response_format: first.response_format,
+				reasoning_effort: first.reasoning_effort,
+			});
+			assert.equal(first.max_completion_tokens, 8000);
+			// The reservation bound: bytes plus the output ceiling, at the
+			// published prices (micro-dollars).
+			budget = Math.ceil(
+				(Buffer.byteLength(priced) * 100 +
+					first.max_completion_tokens * 500) /
+					1000,
+			);
+			assert.ok(budget > 0 && budget <= 400_000);
+		}),
+	);
+	await temporary((root) =>
+		withEmber(root, script(), async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				String(budget),
+			]);
+			const result = await child.done;
+			assert.equal(result.code, 2, result.stderr);
+			assert.match(result.stderr, /budget/i, result.stderr);
+			assert.doesNotMatch(result.stderr, /before any request/i, result.stderr);
+			assert.match(result.stderr, /after 1 request/, result.stderr);
+			assert.equal(server.requests.length, 1);
+			assert.equal(existsSync(out), false);
+		}),
+	);
+});
+
+test("TC-NOTES-14", async () => {
+	// F10: the documented 9852 sequence must be completable: a notes
+	// generation step (not a dry run) writes target-notes.json before the
+	// `--notes target-notes.json` run, at the pair build's checkout path.
+	const readme = readFileSync(
+		new URL("../../../README.md", import.meta.url),
+		"utf8",
+	);
+	const block = [...readme.matchAll(/```sh\n([\s\S]*?)```/g)]
+		.map((match) => match[1])
+		.find((body) => body.includes("build-pair.sh 9852"));
+	assert.ok(block, "the 9852 example block must exist");
+	const lines = block.split("\n").map((line) => line.trim());
+	const generate = lines.findIndex(
+		(line) =>
+			/^node bin\/foley\.mjs notes --target \S+ --out target-notes\.json/.test(
+				line,
+			) && !line.includes("--dry-run"),
+	);
+	assert.ok(
+		generate >= 0,
+		"a notes generation step (no --dry-run) must write target-notes.json",
+	);
+	const use = lines.findIndex((line) => line.includes("--notes target-notes.json"));
+	assert.ok(use > generate, "generation must precede the --notes run");
+	assert.ok(
+		lines[generate].includes("--target out/pairs/9852/bug"),
+		"the generation step must use the pair build checkout path",
+	);
+});
+
+test("TC-NOTES-15", { timeout: 120000 }, async () => {
+	// F02 (notes): the output write never follows a planted temporary
+	// symlink; the notes land in a regular file and the victim is untouched.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[modelReply({ grep: "Archive" }, { hold: true }), notesReply()],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const victim = join(root, "victim.txt");
+				writeFileSync(victim, "victim\n");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+				]);
+				await server.waitForRequests(1);
+				symlinkSync(victim, `${out}.${child.child.pid}.tmp`);
+				server.release(0);
+				const result = await child.done;
+				assert.equal(result.code, 0, result.stderr);
+				assert.equal(readFileSync(victim, "utf8"), "victim\n");
+				assert.ok(!lstatSync(out).isSymbolicLink());
+				assert.equal(readJson(out).schema, "foley.notes/1");
+			},
+		),
 	);
 });

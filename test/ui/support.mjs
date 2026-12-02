@@ -9,8 +9,10 @@ import {
 	clip,
 	localEnv,
 	proofCode,
+	sha256,
 	writeJson,
 } from "../stages/support.mjs";
+import { requiredArtifacts } from "../../src/run-schema.mjs";
 
 export const pixel =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=";
@@ -61,6 +63,63 @@ export function fixtureRun(runDir, state = "finished", patch = {}) {
 	if (state === "error") document.error = "Synthetic run error";
 	writeJson(join(runDir, "run.json"), document);
 	return document;
+}
+
+// Seals a fixture run folder the way the pipeline's final export does: the
+// placeholder static page and comment, then artifact-trace.jsonl and
+// core-proof.json over the exact inventory. The proof covers the accepted
+// fix only, so the check answers `not_verified` (no fixed-build semantics)
+// with the digests and the accepted-patch evidence intact.
+export function sealRunFolder(runDir) {
+	const run = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
+	writeFileSync(join(runDir, "comment.md"), "# Synthetic fixture run\n");
+	writeFileSync(
+		join(runDir, "replay.html"),
+		"<!doctype html><title>Synthetic fixture run</title>",
+	);
+	const names = requiredArtifacts(
+		run,
+		{ fix: "patch_verified", report: "ok" },
+		null,
+	);
+	const artifacts = Object.fromEntries(
+		names.map((name) => [name, sha256(readFileSync(join(runDir, name)))]),
+	);
+	const stageOf = (name) =>
+		name === "comment.md" || name === "run.json" || name === "replay.html"
+			? "report"
+			: "fix";
+	writeFileSync(
+		join(runDir, "artifact-trace.jsonl"),
+		`${names
+			.map((name) =>
+				JSON.stringify({
+					type: "artifact",
+					stage: stageOf(name),
+					path: name,
+					sha256: artifacts[name],
+				}),
+			)
+			.join("\n")}\n`,
+	);
+	let rerun = null;
+	try {
+		rerun =
+			JSON.parse(readFileSync(join(runDir, "proof.json"), "utf8"))
+				.rerun_without_ember ?? null;
+	} catch {
+		rerun = null;
+	}
+	writeJson(join(runDir, "core-proof.json"), {
+		schema: "foley.core-proof/1",
+		issue_url: run.issue_url,
+		target_revision: run.target_revision,
+		fixture: run.fixture,
+		stages: { fix: "patch_verified", report: "ok" },
+		rerun_without_ember: rerun,
+		unedited: true,
+		artifacts,
+	});
 }
 
 export async function withBrowser(run) {

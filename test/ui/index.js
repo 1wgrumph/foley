@@ -26,6 +26,7 @@ import {
 	openStatic,
 	pixel,
 	screenshotBytes,
+	sealRunFolder,
 	withBrowser,
 } from "./support.mjs";
 
@@ -326,15 +327,40 @@ function fixedRun(runDir, fix = {}) {
 			failing_on_bug_build: [],
 			exitCode: 0,
 		},
-		retake: { status: "failure_gone", predicate_value: "Archived" },
+		retake: {
+			status: "failure_gone",
+			video: "fix/retake/retake.mp4",
+			replay: "fix/retake/replay.json",
+			screenshots: [],
+			predicate_value: "Archived",
+		},
 	};
 	writeJson(join(runDir, "fix.json"), {
 		schema: "foley.fix/1",
 		status: "patch_verified",
+		patch: "fix/patch.diff",
+		files: [
+			{
+				path: "logic.mjs",
+				sha256_before: "a".repeat(64),
+				sha256_after: "b".repeat(64),
+			},
+		],
 		rounds: [{ kind: "patch", reason: "nearby_tests_failed" }, round],
 		fixed_build: { exitCode: 0 },
 	});
-	return fixtureRun(runDir, "finished", {
+	writeJson(join(runDir, "fix", "retake", "replay.json"), {
+		observed: false,
+		attempts: [
+			{
+				predicate_value: "Archived",
+				predicate_available: true,
+				observed_before: false,
+			},
+		],
+		events: [],
+	});
+	const document = fixtureRun(runDir, "finished", {
 		model_calls: [
 			{ stage: "fix", status: "ok", callIds: ["c1"], cost_micro_usd: 30 },
 			{ stage: "fix", status: "ok", callIds: ["c2"], cost_micro_usd: 30 },
@@ -355,6 +381,8 @@ function fixedRun(runDir, fix = {}) {
 			...fix,
 		},
 	});
+	sealRunFolder(runDir);
+	return document;
 }
 
 test("TC-FIX-6", { timeout: 240000 }, async () => {
@@ -1389,6 +1417,7 @@ test("TC-DRAFT-UI", { timeout: 240000 }, async () => {
 		const run = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
 		run.title = "Archive shows the wrong status";
 		writeJson(join(runDir, "run.json"), run);
+		sealRunFolder(runDir);
 		await draftPr(runDir);
 		const draftPath = join(runDir, "upstream", "PULL_REQUEST.md");
 		const patchPath = join(runDir, "upstream", "changes.patch");

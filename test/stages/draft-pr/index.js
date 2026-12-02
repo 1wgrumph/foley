@@ -1,23 +1,35 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+	appendFileSync,
 	copyFileSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fixtureRun } from "../../ui/support.mjs";
+import { fixtureRun, sealRunFolder } from "../../ui/support.mjs";
 import {
+	archive,
 	clip,
 	entry,
 	localEnv,
+	modelReply,
 	pinFixture,
 	product,
 	proofCode,
+	readJson,
+	rightFix,
+	sha256,
+	startChild,
 	temporary,
+	withApps,
+	withEmber,
 	writeJson,
 } from "../support.mjs";
 
@@ -117,9 +129,24 @@ function verifiedFolder(runDir, { open = false } = {}) {
 		},
 	});
 	const lastKind = open ? "open" : "controlled";
+	const agreedRetake = {
+		status: "failure_gone",
+		video: "fix/retake/retake.mp4",
+		replay: "fix/retake/replay.json",
+		screenshots: [],
+		predicate_value: "Archived",
+	};
 	writeJson(join(runDir, "fix.json"), {
 		schema: "foley.fix/1",
 		status: "patch_verified",
+		patch: "fix/patch.diff",
+		files: [
+			{
+				path: "logic.mjs",
+				sha256_before: "a".repeat(64),
+				sha256_after: "b".repeat(64),
+			},
+		],
 		rounds: open
 			? [
 					{
@@ -145,7 +172,7 @@ function verifiedFolder(runDir, { open = false } = {}) {
 							failing_on_bug_build: [],
 							exitCode: 0,
 						},
-						retake: { status: "failure_gone", predicate_value: "Archived" },
+						retake: agreedRetake,
 					},
 				]
 			: [
@@ -158,12 +185,30 @@ function verifiedFolder(runDir, { open = false } = {}) {
 							failing_on_bug_build: [],
 							exitCode: 0,
 						},
-						retake: { status: "failure_gone", predicate_value: "Archived" },
+						retake: agreedRetake,
 					},
 				],
 		fixed_build: open ? null : { exitCode: 0 },
 		_marker: lastKind,
 	});
+	// The accepted retake's own replay: the failure is gone and the page
+	// check read the expected value.
+	writeJson(join(runDir, "fix", "retake", "replay.json"), {
+		observed: false,
+		attempts: [
+			{
+				predicate_value: "Archived",
+				predicate_available: true,
+				observed_before: false,
+			},
+		],
+		events: [],
+	});
+	if (open)
+		writeJson(join(runDir, "fix", "rejected", "1", "replay.json"), {
+			observed: true,
+		});
+	sealRunFolder(runDir);
 	return finished;
 }
 
@@ -329,4 +374,287 @@ test("TC-DRAFT-3", { timeout: 60000 }, async () => {
 		);
 		assert.equal(existsSync(join(runDir, "upstream")), false);
 	});
+});
+
+test("TC-DRAFT-4", { timeout: 60000 }, async () => {
+	// F01: a patch or kept test changed after the proof was sealed must
+	// refuse (naming the proof check, writing nothing), not draft the
+	// changed bytes as verified.
+	const draftPr = await product("src/draft-pr.mjs", "draftPr");
+	const Refusal = await product("src/run.mjs", "Refusal");
+	const refuses = (error) =>
+		error instanceof Refusal && /digest_mismatch/.test(error.message);
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const patchPath = join(runDir, "fix", "patch.diff");
+		const patch = readFileSync(patchPath, "utf8");
+		writeFileSync(patchPath, patch.replace('return "Archived";', 'return "Archived!";'));
+		await assert.rejects(() => draftPr(runDir), refuses);
+		assert.equal(existsSync(join(runDir, "upstream")), false);
+		const child = foley(["draft-pr", "run"], root);
+		assert.equal(child.status, 2, child.stderr);
+		assert.match(child.stderr, /digest_mismatch/);
+		assert.equal(existsSync(join(runDir, "upstream")), false);
+	});
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, {});
+		const testPath = join(runDir, "regression.test.mjs");
+		appendFileSync(testPath, "\n// benign change after the proof\n");
+		await assert.rejects(() => draftPr(runDir), refuses);
+		assert.equal(existsSync(join(runDir, "upstream")), false);
+	});
+	await temporary(async (root) => {
+		// Sealed over, but the accepted-patch evidence itself is broken.
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, {});
+		const fix = readJson(join(runDir, "fix.json"));
+		fix.rounds.at(-1).kept_test[0] = { exitCode: 1 };
+		writeJson(join(runDir, "fix.json"), fix);
+		sealRunFolder(runDir);
+		await assert.rejects(
+			() => draftPr(runDir),
+			(error) =>
+				error instanceof Refusal && /patch_unsupported/.test(error.message),
+		);
+		assert.equal(existsSync(join(runDir, "upstream")), false);
+	});
+});
+
+test("TC-DRAFT-5", { timeout: 60000 }, async () => {
+	// F02: output writes stay inside the run folder even when the output
+	// directory or its temporary file is a planted symlink.
+	const draftPr = await product("src/draft-pr.mjs", "draftPr");
+	const Refusal = await product("src/run.mjs", "Refusal");
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const victim = join(root, "victim");
+		mkdirSync(victim);
+		symlinkSync(victim, join(runDir, "upstream"));
+		await assert.rejects(
+			() => draftPr(runDir),
+			(error) => error instanceof Refusal,
+		);
+		assert.deepEqual(readdirSync(victim), [], "nothing may be written outside");
+	});
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const victimFile = join(root, "victim.txt");
+		writeFileSync(victimFile, "victim\n");
+		mkdirSync(join(runDir, "upstream"));
+		for (const name of ["PULL_REQUEST.md.tmp", "changes.patch.tmp"])
+			symlinkSync(victimFile, join(runDir, "upstream", name));
+		const result = await draftPr(runDir);
+		assert.equal(result.status, "ok");
+		for (const name of ["PULL_REQUEST.md", "changes.patch"]) {
+			assert.ok(
+				!lstatSync(join(runDir, "upstream", name)).isSymbolicLink(),
+				`${name} must be a regular file`,
+			);
+		}
+		assert.equal(readFileSync(victimFile, "utf8"), "victim\n");
+	});
+});
+
+test("TC-DRAFT-6", { timeout: 120000 }, async () => {
+	// F03: `foley draft-pr` produces a draft-enabled replay beside the
+	// digested original, which stays byte-identical.
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, {});
+		await renderReplay(runDir);
+		sealRunFolder(runDir);
+		const original = readFileSync(join(runDir, "replay.html"));
+		const child = foley(["draft-pr", "run"], root);
+		assert.equal(child.status, 0, child.stderr);
+		assert.ok(
+			child.stdout.includes("replay-draft.html"),
+			"CLI output must name the draft-enabled replay",
+		);
+		const page = readFileSync(join(runDir, "replay-draft.html"), "utf8");
+		assert.ok(
+			page.includes("Fix: Archive shows the wrong status"),
+			"the draft-enabled replay must show the draft",
+		);
+		assert.deepEqual(
+			readFileSync(join(runDir, "replay.html")),
+			original,
+			"the digested original replay must be unchanged",
+		);
+	});
+});
+
+test("TC-DRAFT-7", { timeout: 60000 }, async () => {
+	// F07: "How this was checked" states derive from the recorded results:
+	// excluded nearby tests are named as excluded, and missing bug-build
+	// evidence never becomes "the test failed".
+	const draftPr = await product("src/draft-pr.mjs", "draftPr");
+	const draftOf = async (runDir) => {
+		await draftPr(runDir);
+		return readFileSync(join(runDir, "upstream", "PULL_REQUEST.md"), "utf8");
+	};
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const fix = readJson(join(runDir, "fix.json"));
+		fix.rounds.at(-1).nearby = {
+			files: [],
+			failing_on_bug_build: ["logic.test.mjs"],
+		};
+		writeJson(join(runDir, "fix.json"), fix);
+		sealRunFolder(runDir);
+		const draft = await draftOf(runDir);
+		assert.ok(
+			/already failed on the bug build/.test(draft),
+			"excluded nearby tests must be named as excluded",
+		);
+		assert.doesNotMatch(draft, /no nearby tests were found/i);
+	});
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const proof = readJson(join(runDir, "proof.json"));
+		delete proof.rerun_without_ember;
+		writeJson(join(runDir, "proof.json"), proof);
+		sealRunFolder(runDir);
+		const draft = await draftOf(runDir);
+		assert.doesNotMatch(draft, /failed on the bug build/i);
+		assert.ok(draft.includes("was not recorded"), draft);
+	});
+});
+
+test("TC-DRAFT-8", { timeout: 60000 }, async () => {
+	// F08: the manifest title lookup is bound to the recorded issue URL:
+	// the same issue number in another repository must not borrow the
+	// Excalidraw title.
+	const draftPr = await product("src/draft-pr.mjs", "draftPr");
+	const draftOf = async (runDir) => {
+		await draftPr(runDir);
+		return readFileSync(join(runDir, "upstream", "PULL_REQUEST.md"), "utf8");
+	};
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const run = readJson(join(runDir, "run.json"));
+		run.issue = 10840;
+		run.issue_url = "https://example.invalid/issues/10840";
+		delete run.title;
+		writeJson(join(runDir, "run.json"), run);
+		sealRunFolder(runDir);
+		const draft = await draftOf(runDir);
+		assert.ok(draft.includes("Fix: Issue #10840"), draft.split("\n")[0]);
+		assert.doesNotMatch(draft, /laser pointer/i);
+	});
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const run = readJson(join(runDir, "run.json"));
+		run.issue = 10840;
+		run.issue_url = "https://github.com/excalidraw/excalidraw/issues/10840";
+		delete run.title;
+		writeJson(join(runDir, "run.json"), run);
+		sealRunFolder(runDir);
+		const draft = await draftOf(runDir);
+		assert.ok(draft.includes("Fix: In view mode"), draft.split("\n")[0]);
+	});
+});
+
+test("TC-DRAFT-9", { timeout: 240000 }, async () => {
+	// F08 (kept title): a new run document keeps the issue title the census
+	// gave it, and the draft takes the title from the run.
+	await temporary((root) =>
+		withApps(root, ({ bug }) => {
+			const watchReply = modelReply(archive);
+			const reproReply = modelReply({
+				actions: archive.steps,
+				done: true,
+				verdict: "reproduced",
+			});
+			const proveReply = modelReply({
+				code: proofCode,
+				filename: "regression.test.mjs",
+				assertion: "archive-status",
+			});
+			return withEmber(
+				root,
+				[watchReply, reproReply, proveReply, modelReply(rightFix)],
+				async ({ env }) => {
+					const cli = entry("bin/foley.mjs");
+					const { target, revision } = pinFixture(root);
+					const fixed = pinFixture(root, "app-fixed");
+					const probe = join(root, "probe.json");
+					writeJson(probe, {
+						video: { accepted: false },
+						audio: { accepted: false },
+					});
+					const mediaDir = join(root, "media-cache");
+					mkdirSync(mediaDir, { recursive: true });
+					const media = sha256(readFileSync(clip));
+					copyFileSync(clip, join(mediaDir, `${media}.mp4`));
+					const title = "Census keeps this title";
+					const censusPath = join(root, "census.json");
+					writeJson(censusPath, {
+						schema: "foley.census/1",
+						generated_on: "2026-11-24",
+						repository: "synthetic/archive-demo",
+						target_revision: revision,
+						candidates: [
+							{
+								issue: 1,
+								url: "https://example.invalid/issues/1",
+								title,
+								media: [{ media_type: "video/mp4", sha256: media }],
+								status: "eligible_not_attempted",
+							},
+						],
+					});
+					const child = startChild(
+						[
+							"--import",
+							entry("fixtures/stages/loopback-only.mjs"),
+							cli,
+							"backlog",
+							censusPath,
+							"--target",
+							target,
+							"--app-origin",
+							bug.origin,
+							"--runner",
+							"node-test",
+							"--fixture",
+							"--fixed-target",
+							fixed.target,
+							"--media-dir",
+							mediaDir,
+							"--case-budget",
+							"100000",
+							"--probe",
+							probe,
+						],
+						{ cwd: root, env },
+					);
+					try {
+						const result = await child.done;
+						assert.equal(result.code, 0, result.stderr);
+						const runDir = join(root, "out", "runs", "1");
+						const run = readJson(join(runDir, "run.json"));
+						assert.equal(run.title, title);
+						const draft = foley(["draft-pr", "out/runs/1"], root);
+						assert.equal(draft.status, 0, draft.stderr);
+						const page = readFileSync(
+							join(runDir, "upstream", "PULL_REQUEST.md"),
+							"utf8",
+						);
+						assert.ok(page.includes(`Fix: ${title}`), page.split("\n")[0]);
+					} finally {
+						await child.stop();
+					}
+				},
+			);
+		}),
+	);
 });
