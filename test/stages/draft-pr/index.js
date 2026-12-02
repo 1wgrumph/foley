@@ -661,3 +661,54 @@ test("TC-DRAFT-9", { timeout: 240000 }, async () => {
 		}),
 	);
 });
+
+test("TC-DRAFT-10", { timeout: 60000 }, async () => {
+	// The Regression test paragraph must describe the final assertion
+	// that proves the fix, never a setup check alone. With two
+	// assertions the draft lists both in order, marking the last as the
+	// fix. Inline code is plain, without inner spaces.
+	const draftPr = await product("src/draft-pr.mjs", "draftPr");
+	const draftOf = async (runDir) => {
+		await draftPr(runDir);
+		return readFileSync(join(runDir, "upstream", "PULL_REQUEST.md"), "utf8");
+	};
+	await temporary(async (root) => {
+		const runDir = join(root, "run");
+		verifiedFolder(runDir, { open: true });
+		const setup = 'expect(window.h.state.activeTool.type).toBe("diamond")';
+		const final = 'expect(window.h.state.activeTool.type).toBe("hand")';
+		writeFileSync(
+			join(runDir, "regression.test.mjs"),
+			`import { test } from "node:test";\ntest("repeated shortcut", () => {\n\t${setup};\n\t// repeated H keydown\n\t${final};\n});\n`,
+		);
+		sealRunFolder(runDir);
+		const draft = await draftOf(runDir);
+		assert.ok(draft.includes(final), "Draft must name the final assertion");
+		assert.ok(
+			draft.includes(setup),
+			"Draft must list the setup assertion when there are at most three",
+		);
+		assert.ok(
+			draft.indexOf(setup) < draft.indexOf(final),
+			"Assertions must be in order",
+		);
+		assert.ok(
+			draft.includes("shows the fix"),
+			"Draft must mark the last assertion as the fix",
+		);
+		assert.ok(draft.includes("`regression.test.mjs`"), "Plain inline code");
+		assert.ok(draft.includes("`logic.mjs`"), "Plain inline code");
+		assert.ok(
+			!draft.includes("` regression.test.mjs `"),
+			"No inner spaces in inline code",
+		);
+		assert.ok(
+			!draft.includes("` logic.mjs `"),
+			"No inner spaces in inline code",
+		);
+		assert.ok(
+			!draft.includes(`\` ${final} \``),
+			"No inner spaces in inline code",
+		);
+	});
+});
