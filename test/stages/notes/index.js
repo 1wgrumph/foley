@@ -967,3 +967,143 @@ test("TC-NOTES-15", { timeout: 120000 }, async () => {
 		),
 	);
 });
+
+test("TC-NOTES-16", { timeout: 120000 }, async () => {
+	// The notes request carries the concrete-content requirements and
+	// Foley's test-file contract generically, with no target file, key or
+	// issue named in the prompt itself.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[modelReply({ grep: "Archive" }), notesReply()],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+				]);
+				try {
+					assert.equal((await child.done).code, 0);
+					const sent = server.requests.map((r) => r.raw).join("\n");
+					assert.match(sent, /keyboard key or keys as defined in source/);
+					assert.match(sent, /on-screen hints with their exact text/);
+					assert.match(sent, /exact import paths/);
+					assert.match(sent, /keyboard and pointer input/);
+					assert.match(sent, /Labels without keys/);
+					assert.match(sent, /not acceptable/);
+					assert.match(sent, /key-handling and translation code/);
+					assert.match(sent, /plain JavaScript with no JSX and no TypeScript/);
+					assert.match(sent, /target checkout root as regression\.test\.mjs/);
+					assert.match(sent, /Foley runs it offline with the target's own runner/);
+					assert.match(sent, /state must be driven through input/);
+					assert.match(sent, /at most 20 of these in total/);
+					assert.doesNotMatch(sent, /at most 8 of these in total/);
+					for (const forbidden of [
+						"Excalidraw",
+						"9852",
+						"10840",
+						"packages/excalidraw",
+						"TOOL_TYPE",
+					]) {
+						assert.ok(
+							!sent.includes(forbidden),
+							`notes request must not name target data: ${forbidden}`,
+						);
+					}
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-17", { timeout: 120000 }, async () => {
+	// A keyless app_notes reply (tool names without any key binding) is
+	// re-asked once and then refused with no file.
+	const keylessApp =
+		"Tools: selection, hand, rectangle, line, text. Hints: click to start a line, drag for a single line, release when finished.";
+	const keyless = () =>
+		modelReply({ app_notes: keylessApp, test_notes: VALID_TEST });
+	await temporary((root) =>
+		withEmber(root, [keyless(), keyless()], async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+			]);
+			try {
+				const result = await child.done;
+				assert.notEqual(result.code, 0, "keyless reply must not succeed");
+				assert.equal(existsSync(out), false, "no file on keyless reply");
+				assert.equal(
+					server.requests.length,
+					2,
+					"keyless reply must be re-asked once",
+				);
+				const sent = server.requests.map((r) => r.raw).join("\n");
+				assert.match(sent, /keyboard keys?/i);
+				assert.match(sent, /key binding/i);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
+
+test("TC-NOTES-18", { timeout: 180000 }, async () => {
+	// A raised turn budget is honoured: twelve grep/read turns plus the
+	// final notes reply succeed, all reserved through the ledger under
+	// stage `notes`.
+	const script = [
+		...Array.from({ length: 12 }, () => modelReply({ grep: "Archive" })),
+		notesReply(),
+	];
+	await temporary((root) =>
+		withEmber(root, script, async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+			]);
+			try {
+				const result = await child.done;
+				assert.equal(result.code, 0, result.stderr);
+				assert.ok(existsSync(out), "notes file must be written");
+				const doc = readJson(out);
+				assert.equal(doc.app_notes, VALID_APP);
+				assert.equal(
+					server.requests.length,
+					13,
+					"twelve tool turns plus the final notes reply",
+				);
+				const trace = readFileSync(join(root, "out", "trace.jsonl"), "utf8")
+					.trim()
+					.split("\n")
+					.filter(Boolean)
+					.map(JSON.parse);
+				const calls = trace.filter((e) => e.type === "request");
+				assert.equal(calls.length, 13);
+				assert.ok(calls.every((e) => e.stage === "notes"));
+				assert.ok(doc.cost_micro_usd > 0, "generation cost must be recorded");
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
