@@ -39,6 +39,23 @@ const VALID_TEST =
 const notesReply = () =>
 	modelReply({ app_notes: VALID_APP, test_notes: VALID_TEST });
 
+const SMOKE_FILENAME = "regression.test.mjs";
+const SMOKE_PASS = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	'test("smoke", () => { assert.equal(archiveItem(true), "Archived"); });',
+].join("\n");
+const SMOKE_FAIL = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	'test("smoke", () => { assert.equal(archiveItem(true), "Not archived"); });',
+].join("\n");
+const SMOKE_REFUSED = `${SMOKE_PASS}\nsetState({});\n`;
+const smokeReply = (code) =>
+	modelReply({ code, filename: SMOKE_FILENAME, assertion: "smoke" });
+
 // Split literals avoid a key-shaped literal in committed source.
 const credential = ["ghp_", "A".repeat(24)].join("");
 const homePath = ["/", "Users/", "someuser", "/file.txt"].join("");
@@ -1107,6 +1124,239 @@ test("TC-NOTES-18", { timeout: 180000 }, async () => {
 			} finally {
 				await child.stop();
 			}
+		}),
+	);
+});
+
+test("TC-NOTES-19", { timeout: 120000 }, async () => {
+	// Self-check: a passing first smoke test records passed with 1 round and
+	// the smoke test text; the notes request carries refused_test_calls.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					assert.ok(existsSync(out), "notes file must be written");
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 1);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 2);
+					const sent = server.requests.map((r) => r.raw).join("\n");
+					assert.match(sent, /refused_test_calls/);
+					const trace = readFileSync(join(root, "out", "trace.jsonl"), "utf8")
+						.trim()
+						.split("\n")
+						.filter(Boolean)
+						.map(JSON.parse);
+					const calls = trace.filter((e) => e.type === "request");
+					assert.equal(calls.length, 2);
+					assert.ok(calls.every((e) => e.stage === "notes"));
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-20", { timeout: 120000 }, async () => {
+	// Self-check: a failing smoke test sends its bounded output back and the
+	// revised smoke test passes on the second round.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_FAIL), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 3);
+					const secondSmoke = server.requests[2].raw;
+					assert.ok(
+						secondSmoke.includes("Not archived") ||
+							secondSmoke.includes("earlier_round"),
+						"failing output must be sent back",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-21", { timeout: 120000 }, async () => {
+	// Self-check: three failing smoke tests end in failed after 3 rounds; the
+	// notes file is still written.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_FAIL), smokeReply(SMOKE_FAIL), smokeReply(SMOKE_FAIL)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					assert.ok(existsSync(out), "notes file must be written even when self-check fails");
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "failed");
+					assert.equal(doc.self_check?.rounds, 3);
+					assert.equal(doc.smoke_test, undefined);
+					assert.equal(server.requests.length, 4);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-22", { timeout: 120000 }, async () => {
+	// Self-check: a smoke test using a refused call is refused before it runs,
+	// the rule is fed back, and three refused rounds end in failed.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_REFUSED), smokeReply(SMOKE_REFUSED), smokeReply(SMOKE_REFUSED)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "failed");
+					assert.equal(doc.self_check?.rounds, 3);
+					assert.equal(doc.smoke_test, undefined);
+					assert.equal(server.requests.length, 4);
+					const sent = server.requests.map((r) => r.raw).join("\n");
+					assert.match(sent, /refused_test_calls/);
+					const secondSmoke = server.requests[2].raw;
+					assert.ok(
+						secondSmoke.includes("seeds_state") ||
+							secondSmoke.includes("refused"),
+						"refusal rule must be fed back",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-23", { timeout: 180000 }, async () => {
+	// Self-check: a budget refusal mid self-check still writes the notes with
+	// self_check failed; the refusal is not a generation refusal.
+	const script = () => [notesReply(), smokeReply(SMOKE_PASS)];
+	let budget;
+	await temporary((root) =>
+		withEmber(root, script(), async ({ env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "trial.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+				"--runner",
+				"node-test",
+			]);
+			assert.equal((await child.done).code, 0);
+			const first = readdirSync(join(root, "out", "prompts"))
+				.map((name) => readJson(join(root, "out", "prompts", name)))
+				.find((record) => record.messages.length === 2);
+			assert.ok(first, "the trial must leave a two-message prompt record");
+			const priced = JSON.stringify({
+				model: "muse-ember-1.0",
+				messages: first.messages,
+				max_completion_tokens: first.max_completion_tokens,
+				response_format: first.response_format,
+				reasoning_effort: first.reasoning_effort,
+			});
+			assert.equal(first.max_completion_tokens, 8000);
+			budget = Math.ceil(
+				(Buffer.byteLength(priced) * 100 + first.max_completion_tokens * 500) /
+					1000,
+			);
+			assert.ok(budget > 0 && budget <= 400_000);
+		}),
+	);
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				String(budget),
+				"--runner",
+				"node-test",
+			]);
+			const result = await child.done;
+			assert.equal(result.code, 0, result.stderr);
+			assert.ok(existsSync(out), "mid self-check budget refusal still writes notes");
+			const doc = readJson(out);
+			assert.equal(doc.self_check?.status, "failed");
+			assert.equal(server.requests.length, 1);
 		}),
 	);
 });
