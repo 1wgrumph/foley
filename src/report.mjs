@@ -107,6 +107,12 @@ function step(s) {
 	return parts.join(" ");
 }
 
+// Which target notes the run used, in one line.
+const notesLine = (run) =>
+	run.notes?.source === "ember"
+		? `Notes: ember (model ${code(run.notes.model)}, file sha256 ${code(run.notes.file_sha256)})`
+		: `Notes: manifest`;
+
 // Watch's timestamped notes, each as plain text in a code span.
 const notes = (title, list) =>
 	Array.isArray(list) && list.length
@@ -121,6 +127,8 @@ export async function report(run, { runDir }) {
 	const p = run.predicate;
 	const lines = [
 		`# Foley draft for issue ${code(run.issue)}`,
+		"",
+		notesLine(run),
 		"",
 		"## Steps",
 		...(run.steps ?? []).map(step),

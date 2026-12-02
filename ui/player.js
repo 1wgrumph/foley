@@ -415,8 +415,22 @@ function costMeter(run) {
 	meter.append(empty(`${label} ${money(cap)}`));
 }
 
+// Which target notes the run used, in one line (wave 16 provenance).
+function notesLine(run) {
+	const text =
+		run.notes?.source === "ember"
+			? `Notes: ember (model ${run.notes.model}, file sha256 ${run.notes.file_sha256})`
+			: "Notes: manifest";
+	const section = byId("predicate").closest("section");
+	section.querySelector('[data-testid="notes-provenance"]')?.remove();
+	const line = element("p", text, "muted");
+	line.dataset.testid = "notes-provenance";
+	section.prepend(line);
+}
+
 function evidence(data) {
 	const { run } = data;
+	notesLine(run);
 	const pred = run.predicate;
 	const shown = (v) => (typeof v === "string" ? v : JSON.stringify(v));
 	byId("predicate").replaceChildren(
