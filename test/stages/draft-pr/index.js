@@ -1,19 +1,25 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fixtureRun } from "../../ui/support.mjs";
 import {
 	clip,
 	entry,
 	localEnv,
 	pinFixture,
-	proofCode,
 	product,
+	proofCode,
 	temporary,
 	writeJson,
 } from "../support.mjs";
-import { fixtureRun } from "../../ui/support.mjs";
 
 const DISCLOSURE =
 	"Written by Muse Ember 1.0 through Foley and checked by Foley's own runs; not reviewed by a person.";
@@ -35,7 +41,9 @@ const patchDiff = [
 // retake rejection first); the default shapes a controlled run.
 function verifiedFolder(runDir, { open = false } = {}) {
 	const run = fixtureRun(runDir, "finished", {
-		title: open ? "Switched to eraser via shortcut" : "Archive shows the wrong status",
+		title: open
+			? "Switched to eraser via shortcut"
+			: "Archive shows the wrong status",
 		fix: open
 			? {
 					status: "patch_verified",
@@ -79,7 +87,9 @@ function verifiedFolder(runDir, { open = false } = {}) {
 	// fixed-build control.
 	const finished = {
 		...run,
-		title: open ? "Switched to eraser via shortcut" : "Archive shows the wrong status",
+		title: open
+			? "Switched to eraser via shortcut"
+			: "Archive shows the wrong status",
 		...(open
 			? {
 					verdict: "failing_test_no_control",
@@ -116,14 +126,25 @@ function verifiedFolder(runDir, { open = false } = {}) {
 						kind: "patch",
 						reason: "retake_shows_failure",
 						kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
-						nearby: { files: ["logic.test.mjs"], failing_on_bug_build: [], exitCode: 0 },
-						retake: { status: "shows_failure", predicate_value: "Not archived" },
+						nearby: {
+							files: ["logic.test.mjs"],
+							failing_on_bug_build: [],
+							exitCode: 0,
+						},
+						retake: {
+							status: "shows_failure",
+							predicate_value: "Not archived",
+						},
 					},
 					{
 						kind: "patch",
 						reason: "accepted",
 						kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
-						nearby: { files: ["logic.test.mjs"], failing_on_bug_build: [], exitCode: 0 },
+						nearby: {
+							files: ["logic.test.mjs"],
+							failing_on_bug_build: [],
+							exitCode: 0,
+						},
 						retake: { status: "failure_gone", predicate_value: "Archived" },
 					},
 				]
@@ -132,7 +153,11 @@ function verifiedFolder(runDir, { open = false } = {}) {
 						kind: "patch",
 						reason: "accepted",
 						kept_test: [{ exitCode: 0 }, { exitCode: 0 }],
-						nearby: { files: ["logic.test.mjs"], failing_on_bug_build: [], exitCode: 0 },
+						nearby: {
+							files: ["logic.test.mjs"],
+							failing_on_bug_build: [],
+							exitCode: 0,
+						},
 						retake: { status: "failure_gone", predicate_value: "Archived" },
 					},
 				],
@@ -159,7 +184,10 @@ test("TC-DRAFT-1", { timeout: 120000 }, async () => {
 		verifiedFolder(runDir, { open: true });
 		const result = await draftPr(runDir);
 		assert.equal(result.status, "ok");
-		const draft = readFileSync(join(runDir, "upstream", "PULL_REQUEST.md"), "utf8");
+		const draft = readFileSync(
+			join(runDir, "upstream", "PULL_REQUEST.md"),
+			"utf8",
+		);
 		for (const shown of [
 			"Fix: Switched to eraser via shortcut",
 			"Fixes https://example.invalid/issues/1",
@@ -177,11 +205,24 @@ test("TC-DRAFT-1", { timeout: 120000 }, async () => {
 		]) {
 			assert.ok(draft.includes(shown), `Draft lacks ${shown}`);
 		}
-		assert.match(draft, /no fixed-build control/i, "Open issue needs a no-control note");
-		const patch = readFileSync(join(runDir, "upstream", "changes.patch"), "utf8");
-		assert.ok(patch.includes('return "Archived";'), "Patch lacks the source change");
+		assert.match(
+			draft,
+			/no fixed-build control/i,
+			"Open issue needs a no-control note",
+		);
+		const patch = readFileSync(
+			join(runDir, "upstream", "changes.patch"),
+			"utf8",
+		);
+		assert.ok(
+			patch.includes('return "Archived";'),
+			"Patch lacks the source change",
+		);
 		assert.ok(patch.includes("archive-status"), "Patch lacks the kept test");
-		assert.ok(patch.includes("+++ b/regression.test.mjs"), "Patch lacks the test file");
+		assert.ok(
+			patch.includes("+++ b/regression.test.mjs"),
+			"Patch lacks the test file",
+		);
 		// The combined patch applies at the run's target revision.
 		const { target } = pinFixture(root, "app");
 		const patchPath = join(runDir, "upstream", "changes.patch");
@@ -204,7 +245,10 @@ test("TC-DRAFT-1", { timeout: 120000 }, async () => {
 		const runDir = join(root, "run");
 		verifiedFolder(runDir, {});
 		await draftPr(runDir);
-		const draft = readFileSync(join(runDir, "upstream", "PULL_REQUEST.md"), "utf8");
+		const draft = readFileSync(
+			join(runDir, "upstream", "PULL_REQUEST.md"),
+			"utf8",
+		);
 		assert.ok(draft.includes("Fix: Archive shows the wrong status"));
 		assert.ok(draft.includes(DISCLOSURE));
 		assert.doesNotMatch(draft, /no fixed-build control/i);
@@ -214,13 +258,17 @@ test("TC-DRAFT-1", { timeout: 120000 }, async () => {
 
 test("TC-DRAFT-2", { timeout: 60000 }, async () => {
 	const draftPr = await product("src/draft-pr.mjs", "draftPr");
-	const { Refusal } = await import("../../src/run.mjs");
+	const Refusal = await product("src/run.mjs", "Refusal");
 	await temporary(async (root) => {
 		// A run whose fix is not verified refuses with a typed refusal and
 		// writes nothing: no upstream folder, no draft files.
 		const runDir = join(root, "run");
 		const run = fixtureRun(runDir, "finished", {
-			fix: { status: "patch_rejected", reason: "nearby_tests_failed", rounds: 1 },
+			fix: {
+				status: "patch_rejected",
+				reason: "nearby_tests_failed",
+				rounds: 1,
+			},
 		});
 		writeJson(join(runDir, "run.json"), run);
 		await assert.rejects(
@@ -244,7 +292,7 @@ test("TC-DRAFT-2", { timeout: 60000 }, async () => {
 
 test("TC-DRAFT-3", { timeout: 60000 }, async () => {
 	const draftPr = await product("src/draft-pr.mjs", "draftPr");
-	const { Refusal } = await import("../../src/run.mjs");
+	const Refusal = await product("src/run.mjs", "Refusal");
 	await temporary(async (root) => {
 		// Credential-shaped content in the kept test (a valid run.json, so
 		// only the output validation can catch it) refuses and writes nothing.

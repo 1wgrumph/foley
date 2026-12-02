@@ -1433,7 +1433,8 @@ test("TC-DRAFT-UI", { timeout: 240000 }, async () => {
 						.getByTestId("draft-pr-download")
 						.getAttribute("href");
 					assert.ok(
-						typeof href === "string" && href.startsWith("data:text/plain;base64,"),
+						typeof href === "string" &&
+							href.startsWith("data:text/plain;base64,"),
 						"Patch must embed as a data URL",
 					);
 					assert.deepEqual(

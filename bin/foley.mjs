@@ -7,6 +7,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { backlog } from "../src/backlog.mjs";
+import { draftPr } from "../src/draft-pr.mjs";
 import { recordBaseline } from "../src/ember.mjs";
 import {
 	budget,
@@ -52,6 +53,7 @@ const HELP = `usage: foley <command> [options]
       [--target DIR --app-origin URL --runner NAME and the backlog options]
   spend [--dry-run]
   baseline <micro-usd>
+  draft-pr <runDir>
   --version | help
 
 Exit codes: 0 success or verified proof; 1 finished without a verified proof
@@ -372,7 +374,23 @@ async function baseline([amount]) {
 	return 0;
 }
 
-const COMMANDS = { run, backlog: runBacklog, eval: runEval, spend, baseline };
+async function draftPrCommand([runDir, ...extra]) {
+	if (!runDir || extra.length)
+		throw new Refusal("bad_argument", "draft-pr takes one run folder");
+	const dir = insideCwd(runDir, "<runDir>");
+	const result = await draftPr(dir);
+	console.log(`draft pull request written to ${result.path}`);
+	return 0;
+}
+
+const COMMANDS = {
+	run,
+	backlog: runBacklog,
+	eval: runEval,
+	spend,
+	baseline,
+	"draft-pr": draftPrCommand,
+};
 
 async function main(argv) {
 	let parsed;

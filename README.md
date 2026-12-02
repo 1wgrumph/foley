@@ -575,7 +575,8 @@ every live run, it printed:
 The `per_stage` values do not sum to the total by 14,298 µUSD, a difference present in every earlier output.
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
-census and `eval` for the held-out set. Exit codes: 0 success or verified
+census, `eval` for the held-out set, and `draft-pr` for a verified run's
+pull-request draft. Exit codes: 0 success or verified
 proof, 1 finished without a verified proof, 2 refused before any model call,
 3 error.
 

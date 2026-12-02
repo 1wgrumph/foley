@@ -715,6 +715,28 @@ function rejectedPanel({ run, fix }) {
 	);
 }
 
+// The draft pull request, when one was written: its text as escaped text,
+// and a download link for the combined patch, embedded like other media.
+function draftPanel(data) {
+	const section = byId("draft-pr");
+	if (!section) return;
+	const draft = data.upstream ?? null;
+	section.hidden = !draft;
+	if (!draft) return;
+	byId("draft-pr-body").replaceChildren(element("span", draft.text));
+	const href = asset("upstream/changes.patch");
+	const linkBox = byId("draft-pr-link");
+	if (!href) {
+		linkBox.replaceChildren();
+		return;
+	}
+	const link = element("a", "Download changes.patch");
+	link.href = href;
+	link.download = "changes.patch";
+	link.dataset.testid = "draft-pr-download";
+	linkBox.replaceChildren(link);
+}
+
 byId("play-both").addEventListener("click", () => {
 	for (const media of document.querySelectorAll(".retake video")) {
 		media.currentTime = 0;
@@ -765,6 +787,7 @@ function draw(data) {
 	fixPanel(data);
 	retakePanel(data);
 	rejectedPanel(data);
+	draftPanel(data);
 	const index = follow
 		? latestCapture()
 		: moments.findIndex(

@@ -8,7 +8,7 @@ implements it. Paths are relative to the repository root.
 
 | File | Role |
 | --- | --- |
-| `bin/foley.mjs` | Command line: `run`, `backlog`, `eval`, `spend`, `baseline`, `--version`, `help`. Maps outcomes to exit codes 0 to 3 |
+| `bin/foley.mjs` | Command line: `run`, `backlog`, `eval`, `spend`, `baseline`, `draft-pr`, `--version`, `help`. Maps outcomes to exit codes 0 to 3 |
 | `src/run.mjs` | Preflight checks, the run lock, the stage journal, the run document, the static replay page and the core-proof record. Shared by `run` and `backlog` |
 | `src/ember.mjs` | The only module that opens a network connection. Muse Ember client (`callEmber`, and `callEmberComputer` for the measured computer-use call, which no stage uses), spend governor, ledger and trace. Media bounds come from `fixtures/ember/bounds.json` |
 | `src/watch.mjs` | Recording to steps and a failure predicate. Checks the media, samples frames with `ffmpeg` |
@@ -20,6 +20,7 @@ implements it. Paths are relative to the repository root.
 | `src/fix.mjs` | Fix and retake. Asks Ember for a source patch after a kept test, checks each edit, runs the kept test and nearby target tests with the patch in the sandbox, builds the patched page and replays the reproducing steps on it with video |
 | `tools/isolate.sh` | Sandbox for model-written tests, patched source and the patched page build (`vite-build`) |
 | `src/report.mjs` | Draft issue comment, `comment.md` |
+| `src/draft-pr.mjs` | Draft pull request for a verified run (`draft-pr`): `upstream/PULL_REQUEST.md` and `upstream/changes.patch`. No network; refuses unless the run is valid and `fix.status` is `patch_verified` |
 | `src/backlog.mjs` | Runs a dated census one issue at a time and resumes after interruption |
 | `src/eval.mjs`, `src/score.mjs` | Held-out evaluation and its scores |
 | `src/run-schema.mjs` | Schemas for steps and run documents, the spend summary and the core-proof check |
@@ -93,6 +94,8 @@ demo writes the same files to `out/demo-offline/out/runs/1/`.
 | `fix/rejected/<n>/` | `src/fix.mjs`, `src/repro.mjs` | Rejected retakes that ran and rejected the patch (`shows_failure`, `inconclusive`) on the patched page, one folder per patch round: `replay.json`, `screenshots/` and `retake.webm` |
 | `fixed-check/` | `src/run.mjs` | Pair runs only: the reproducing actions replayed on the fixed build, with no model call |
 | `comment.md` | `src/report.mjs` | Draft comment: steps, anchors, test, patch, verdict, cost |
+| `upstream/PULL_REQUEST.md` | `src/draft-pr.mjs` via `foley draft-pr` | Ready-to-post PR draft: `Fix:` title, `Fixes` issue URL, change summary, changed files, regression test, the checks Foley ran, the retake rejection count, disclosure, and the no-fixed-build-control note for open issues |
+| `upstream/changes.patch` | `src/draft-pr.mjs` via `foley draft-pr` | One `git apply` diff at the run's target revision: Ember's source change plus the kept test file |
 | `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost. `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |
 | `replay.html` | `src/run.mjs`, `ui/render.mjs` | Self-contained replay page |
 | `artifact-trace.jsonl` | `src/run.mjs` | SHA-256 of each artifact |
@@ -130,7 +133,7 @@ Recordings, model output and model-written test code are untrusted.
 | Command-line paths | Must stay inside the working directory | `src/run.mjs` (`insideCwd`) |
 | Replay page | Reads only its run folder. Run data is rendered as text. The live server is loopback and read-only | `ui/render.mjs`, `src/live.mjs` |
 | Publication | No keys, home paths, `out/` files (which include `out/prompts/`), inline media in a JSON trace, or media without provenance | `tools/check-public.mjs` |
-| Upstream | No code path writes to GitHub | `src/report.mjs` |
+| Upstream | No code path writes to GitHub; `draft-pr` writes local files only, refusing outputs with a credential shape or a home-directory path | `src/report.mjs`, `src/draft-pr.mjs` |
 
 ## Closed result sets
 
