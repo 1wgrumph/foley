@@ -8,7 +8,10 @@
   draft), and refuses outputs that carry a credential shape or a
   home-directory path. Otherwise it writes `upstream/PULL_REQUEST.md` (a
   `Fix:` title, `Fixes <issue URL>`, Ember's patch summary, the changed
-  files, the regression test, the exact checks Foley ran including how
+  files, the regression test (its final assertion, after the last input;
+  with at most three assertions all are listed in order with the last
+  marked as the fix, and inline code is plain without inner spaces unless
+  the text starts or ends with a backtick), the exact checks Foley ran including how
   many earlier patches the retake rejected, and the disclosure that it was
   written by Muse Ember 1.0 through Foley and is not reviewed by a person,
   with a no-fixed-build-control note for open issues) and
@@ -33,4 +36,6 @@
   `TC-DRAFT-4` (changed patch, kept test or fix evidence refuses),
   `TC-DRAFT-5` (symlink confinement), `TC-DRAFT-6` (CLI page beside the
   original), `TC-DRAFT-7` (record-derived claims), `TC-DRAFT-8` (title
-  bound to the issue URL), `TC-DRAFT-9` (title kept in the run document).
+  bound to the issue URL), `TC-DRAFT-9` (title kept in the run document),
+  `TC-DRAFT-10` (regression paragraph names the final assertion, plain
+  inline code).

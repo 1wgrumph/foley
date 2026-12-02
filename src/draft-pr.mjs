@@ -28,7 +28,11 @@ function code(value) {
 		...(text.match(/`+/g) ?? []).map((r) => r.length),
 	);
 	const fence = "`".repeat(longest + 1);
-	return `${fence} ${text} ${fence}`;
+	// Plain inline code: no inner spaces unless the text itself starts or
+	// ends with a backtick, where the padding keeps the fence clear.
+	if (text.startsWith("`") || text.endsWith("`"))
+		return `${fence} ${text} ${fence}`;
+	return `${fence}${text}${fence}`;
 }
 
 const oneLine = (value) =>
@@ -135,17 +139,24 @@ async function issueTitle(run) {
 	return `Issue #${run.issue}`;
 }
 
-function assertionLine(testText) {
-	const line = String(testText)
+function assertionLines(testText) {
+	return String(testText)
 		.split("\n")
-		.find((entry) => /assert\.|expect\(/.test(entry));
-	return line ? line.trim().slice(0, 200) : undefined;
+		.filter((entry) => /assert\.|expect\(/.test(entry))
+		.map((entry) => entry.trim().slice(0, 200));
 }
 
 function testParagraph(run, testText) {
 	const path = code(run.test.path);
-	const line = assertionLine(testText);
-	if (line) return `Adds ${path}, which asserts ${code(line)}.`;
+	const lines = assertionLines(testText);
+	if (lines.length === 1)
+		return `Adds ${path}, which asserts ${code(lines[0])}.`;
+	if (lines.length > 1 && lines.length <= 3) {
+		const spans = lines.map(code).join(", then ");
+		return `Adds ${path}, which asserts ${spans}. The last assertion shows the fix.`;
+	}
+	if (lines.length > 3)
+		return `Adds ${path}, which asserts ${code(lines[lines.length - 1])}.`;
 	const expected = run.predicate?.expected;
 	if (expected !== undefined)
 		return `Adds ${path}, which drives the recorded steps through the page and asserts the page check reads ${code(JSON.stringify(expected))}.`;
