@@ -69,7 +69,11 @@ Text version:
    runs only after a kept test (`verified` or `red_test`); otherwise its
    status is `not_applicable`. `foley notes` (`src/notes.mjs`) is a standalone
    command with the same path: Ember sees the checkout alone through a bounded
-   grep/read loop (at most 8 tool turns, one re-ask) under stage `notes`.
+   grep/read loop (at most 20 tool turns, larger bounded excerpts, one re-ask)
+   under stage `notes`. The prompt asks for every tool or mode with its
+   keyboard keys as defined in source, exact hint text and exact import paths,
+   and carries Foley's test-file contract; a reply whose `app_notes` names no
+   key binding is re-asked once and then refused.
 4. After report, `src/run.mjs` writes the final run document, the static
    replay page, the artifact trace and the core-proof record. It writes
    `completion.json` last, and only after `checkCoreProof` passes. A run
