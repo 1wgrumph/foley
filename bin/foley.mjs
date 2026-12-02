@@ -64,7 +64,8 @@ const HELP = `usage: foley <command> [options]
   eval [--labels FILE] [--budget-usd USD] [--max-issues N] [--dry-run]
       [--target DIR --app-origin URL --runner NAME and the backlog options]
       [--notes FILE]
-  notes --target DIR --out FILE [--case-budget MICRO_USD] [--live] [--dry-run]
+  notes --target DIR --out FILE [--case-budget MICRO_USD] [--runner NAME]
+      [--memory-mib MIB] [--live] [--dry-run]
       (Ember writes foley.notes/1 from the target checkout alone)
   spend [--dry-run]
   baseline <micro-usd>
@@ -95,6 +96,7 @@ const OPTIONS = {
 	out: { type: "string" },
 	"budget-usd": { type: "string" },
 	"per-issue-usd": { type: "string" },
+	"memory-mib": { type: "string" },
 	version: { type: "boolean" },
 };
 const MEDIA_EXT = {
@@ -118,6 +120,11 @@ function withNotes(o, notes) {
 	if (notes) {
 		o.appNotes = notes.appNotes;
 		o.testNotes = notes.testNotes;
+		// F06: legacy notes without self_check are recorded as unavailable.
+		const selfCheck = notes.doc.self_check ?? {
+			status: "unavailable",
+			rounds: 0,
+		};
 		o.notes = {
 			source: "ember",
 			file_sha256: notes.fileSha256,
@@ -125,9 +132,24 @@ function withNotes(o, notes) {
 			// The notes' own revision, which may differ from the run's when
 			// the notes were generated at the bug revision of a pair.
 			target_revision: notes.doc.target_revision,
+			self_check: selfCheck,
 		};
 	} else o.notes = { source: "manifest" };
 	return o;
+}
+
+// A notes file whose self-check did not pass is still used, but the run says so.
+function maybeWarn(notes) {
+	if (!notes) return;
+	const selfCheck = notes.doc.self_check ?? {
+		status: "unavailable",
+		rounds: 0,
+	};
+	if (selfCheck.status !== "passed") {
+		console.warn(
+			`warning: notes self-check ${selfCheck.status} in ${selfCheck.rounds} round(s); notes have not passed a smoke test`,
+		);
+	}
 }
 
 // The `--out FILE` of `foley notes`: it need not exist yet, but must stay
@@ -185,6 +207,7 @@ async function runOptions(issue, v) {
 	// A bad notes file refuses before any model call, and before pair
 	// resolution, so `run --pair --notes <bad>` names the notes file.
 	const notes = await loadNotesOverride(v);
+	maybeWarn(notes);
 	if (v.pair === undefined) {
 		if (!v["issue-url"] || !v.recording)
 			throw new Refusal(
@@ -328,6 +351,7 @@ async function processCensus(census, v, { total, perIssue, population }) {
 		v["max-issues"] === undefined ? undefined : integer(v["max-issues"]);
 	// A bad notes file refuses before any model call, including dry runs.
 	const notes = await loadNotesOverride(v);
+	maybeWarn(notes);
 	const profile = targetProfile();
 	const base = preflight({
 		...common(v),
@@ -511,11 +535,42 @@ async function notesCmd(extra, v) {
 	}
 	// No run lock: the ledger's own lock serialises spend, and `--out` is a
 	// standalone file that no stage journal owns.
+	const runner = v.runner ?? "node-test";
+	// F04: an explicit --memory-mib overrides the profile default so the
+	// smoke test can use the same limit prove uses for the checkout.
+	let memoryMiB = null;
+	if (v["memory-mib"] !== undefined) {
+		memoryMiB = integer(v["memory-mib"]);
+		if (!Number.isSafeInteger(memoryMiB) || memoryMiB < 256 || memoryMiB > 8192)
+			throw new Refusal(
+				"bad_argument",
+				"--memory-mib must be a positive integer of MiB between 256 and 8192",
+			);
+	}
+	let refusedTestCalls = [];
+	let profile = null;
+	try {
+		profile = targetProfile();
+	} catch (error) {
+		// F03: only an absent manifest is optional. An invalid manifest means
+		// the restrictions could not be validated, so never run a smoke test.
+		if (error?.code !== "pair_missing") throw error;
+		profile = null;
+	}
+	if (profile) {
+		refusedTestCalls = profile.refusedTestCalls ?? [];
+		memoryMiB ??= profile.memoryMiB ?? 256;
+	} else {
+		memoryMiB ??= 256;
+	}
 	const result = await generateNotes({
 		targetDir: target,
 		callEmber,
 		caseId: NOTES_CASE,
 		caseBudget,
+		runner,
+		refusedTestCalls,
+		memoryMiB,
 	});
 	if (result.status === "ok") {
 		await mkdir(dirname(out), { recursive: true });

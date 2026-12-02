@@ -18,7 +18,7 @@ implements it. Paths are relative to the repository root.
 | `src/predicate.mjs` | Checks a typed predicate against the live page: `visible_text`, `element_count`, `console_error`, `canvas_state` |
 | `src/prove.mjs` | Regression-test loop. Runs each candidate through `tools/isolate.sh` on the bug build and the fixed build |
 | `src/fix.mjs` | Fix and retake. Asks Ember for a source patch after a kept test, checks each edit, runs the kept test and nearby target tests with the patch in the sandbox, builds the patched page and replays the reproducing steps on it with video |
-| `src/notes.mjs` | Ember-generated target notes for `foley notes`: bounded grep/read tool loop over the checkout's clean tracked files, `foley.notes/1` validation, and `--notes` file loading |
+| `src/notes.mjs` | Ember-generated target notes for `foley notes`: bounded grep/read tool loop over the checkout's clean tracked files, notes self-check (one smoke test that follows the notes, run in the proof sandbox, at most three rounds, bounded feedback), `foley.notes/1` validation, and `--notes` file loading |
 | `tools/isolate.sh` | Sandbox for model-written tests, patched source and the patched page build (`vite-build`) |
 | `src/report.mjs` | Draft issue comment, `comment.md` |
 | `src/draft-pr.mjs` | Draft pull request for a verified run (`draft-pr`): `upstream/PULL_REQUEST.md` and `upstream/changes.patch`. No network; refuses unless the run is valid, `fix.status` is `patch_verified` and the core-proof check vouches for its digests and accepted-patch evidence |
@@ -73,15 +73,26 @@ Text version:
    under stage `notes`. The prompt asks for every tool or mode with its
    keyboard keys as defined in source, exact hint text and exact import paths,
    and carries Foley's test-file contract; a reply whose `app_notes` names no
-   key binding is re-asked once and then refused.
+   key binding is re-asked once and then refused. After the notes return, the
+   same ledger case asks Ember for one smoke test that follows the notes
+   exactly, runs it in the proof sandbox (`tools/isolate.sh` via `src/prove.mjs`)
+   on the `--target` checkout, feeds back bounded credential-filtered output
+   (the complete diagnostic is filtered for credential shapes before it is
+   truncated), and allows Ember to revise the notes and the smoke test; at
+   most three self-check rounds under the case budget. `passed` requires
+   runner evidence of an executed passing test; `unavailable` covers a
+   missing sandbox, sandbox setup or execution failures and legacy notes
+   without `self_check`. `foley.notes/1` records `self_check` and the
+   passing smoke test; a failed or unavailable self-check is still written.
 4. After report, `src/run.mjs` writes the final run document, the static
    replay page, the artifact trace and the core-proof record. It writes
    `completion.json` last, and only after `checkCoreProof` passes. A run
-   records its notes provenance (`manifest` or `ember` with file hash, model
-   and the notes' own `target_revision`) in `run.json`; `--notes FILE`
+   records its notes provenance (`manifest` or `ember` with file hash, model,
+   the notes' own `target_revision` and `self_check`) in `run.json`; `--notes FILE`
    replaces the manifest's `app_notes` and `test_notes` for that run and
    refuses before any model call when the file is missing, oversized, not
-   `foley.notes/1`, or malformed. `foley notes` refuses a dirty checkout,
+   `foley.notes/1`, or malformed; a file whose self-check did not pass is
+   still used but the CLI warns. `foley notes` refuses a dirty checkout,
    since the recorded revision must name the inspected committed source.
 
 ## The run folder

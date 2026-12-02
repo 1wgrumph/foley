@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
 	copyFileSync,
+	cpSync,
 	existsSync,
 	lstatSync,
+	mkdirSync,
 	readdirSync,
 	readFileSync,
 	symlinkSync,
@@ -19,12 +21,14 @@ import {
 	clip,
 	entry,
 	fixture,
+	localEnv,
 	modelReply,
 	pinFixture,
 	product,
 	proofCode,
 	readJson,
 	rightFix,
+	runCommand,
 	startChild,
 	temporary,
 	withApps,
@@ -35,9 +39,169 @@ import {
 const VALID_APP =
 	"Tools: H hand, V selection, R rectangle, K laser pointer. Hints: click to start a line, drag for a single line, Escape finishes the line.";
 const VALID_TEST =
-	"Render with render(React.createElement(Excalidraw, { handleKeyboardGlobally: true })). Drive via Keyboard and Pointer from test helpers; dialogs render in portals, so query document.";
+	'Render with render(React.createElement(Excalidraw, { handleKeyboardGlobally: true })). Import from "./logic.mjs" and drive via Keyboard and Pointer from test helpers; dialogs render in portals, so query document.';
 const notesReply = () =>
 	modelReply({ app_notes: VALID_APP, test_notes: VALID_TEST });
+
+const SMOKE_FILENAME = "regression.test.mjs";
+// F01: the passing fixture follows the notes procedure from VALID_APP and
+// VALID_TEST: render, one Keyboard input (H from app_notes) and one
+// observable change (selection to hand, plus the target logic result).
+const SMOKE_PASS = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	"function render() {",
+	'  return { state: { tool: "selection" }, container: { textContent: "" } };',
+	"}",
+	"const Keyboard = {",
+	"  keyPress(view, key) {",
+	'    if (key === "H") view.state.tool = "hand";',
+	'    if (key === "V") view.state.tool = "selection";',
+	'    if (key === "R") view.state.tool = "rectangle";',
+	"  },",
+	"};",
+	'test("smoke", () => {',
+	"  const view = render();",
+	'  assert.equal(view.state.tool, "selection");',
+	'  Keyboard.keyPress(view, "H");',
+	'  assert.equal(view.state.tool, "hand");',
+	'  assert.equal(archiveItem(true), "Archived");',
+	"});",
+].join("\n");
+const SMOKE_FAIL = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	"function render() {",
+	'  return { state: { tool: "selection" }, container: { textContent: "" } };',
+	"}",
+	"const Keyboard = {",
+	"  keyPress(view, key) {",
+	'    if (key === "H") view.state.tool = "hand";',
+	'    if (key === "V") view.state.tool = "selection";',
+	'    if (key === "R") view.state.tool = "rectangle";',
+	"  },",
+	"};",
+	'test("smoke", () => {',
+	"  const view = render();",
+	'  assert.equal(view.state.tool, "selection");',
+	'  Keyboard.keyPress(view, "H");',
+	'  assert.equal(view.state.tool, "hand");',
+	'  assert.equal(archiveItem(true), "Not archived");',
+	"});",
+].join("\n");
+// A candidate that would pass if run (the banned text is a comment) so a
+// `failed` outcome can only be the refusal before execution (F08).
+const SMOKE_REFUSED = `${SMOKE_PASS}\n// example of a banned helper call setState( {}\n`;
+// F01: no test at all (exit 0, no `ok` line) and skip-only tests.
+const SMOKE_EMPTY = 'console.log("smoke entry");\n';
+const SMOKE_SKIPPED = [
+	'import { test } from "node:test";',
+	'test.skip("smoke", () => {});',
+].join("\n");
+// F02: fails with a credential shape in the assertion message, built at
+// runtime so the candidate itself carries no credential shape.
+const SMOKE_FAIL_CREDENTIAL = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	'test("smoke", () => {',
+	'  assert.equal(archiveItem(true), "Not archived", "diagnostic " + ["gh", "p_"].join("") + "A".repeat(24));',
+	"});",
+].join("\n");
+// TryImport-style dynamic fallback: would pass if run (hides a missing
+// module behind a caught import fallback), so a `passed` outcome can only
+// mean the dynamic import was executed.
+const SMOKE_DYNAMIC = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	"async function tryImport(candidates) {",
+	"  for (const candidate of candidates) {",
+	"    try { return await import(candidate); } catch {}",
+	"  }",
+	'  throw new Error("not found");',
+	"}",
+	'test("smoke", async () => {',
+	'  const mod = await tryImport(["./logic.mjs"]);',
+	"  function render() {",
+	'    return { state: { tool: "selection" }, container: { textContent: "" } };',
+	"  }",
+	"  const Keyboard = {",
+	"    keyPress(view, key) {",
+	'      if (key === "H") view.state.tool = "hand";',
+	'      if (key === "V") view.state.tool = "selection";',
+	'      if (key === "R") view.state.tool = "rectangle";',
+	"    },",
+	"  };",
+	"  const view = render();",
+	'  assert.equal(view.state.tool, "selection");',
+	'  Keyboard.keyPress(view, "H");',
+	'  assert.equal(view.state.tool, "hand");',
+	'  assert.equal(mod.archiveItem(true), "Archived");',
+	"});",
+].join("\n");
+// Static imports include a path not named in test_notes. Would fail with
+// an import error if run, so `failed` alone is not the refusal proof; the
+// feedback must name the missing path.
+const SMOKE_MISSING_PATH = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	'import { extra } from "./missing-not-in-notes.mjs";',
+	"function render() {",
+	'  return { state: { tool: "selection" }, container: { textContent: "" } };',
+	"}",
+	"const Keyboard = {",
+	"  keyPress(view, key) {",
+	'    if (key === "H") view.state.tool = "hand";',
+	'    if (key === "V") view.state.tool = "selection";',
+	'    if (key === "R") view.state.tool = "rectangle";',
+	"  },",
+	"};",
+	'test("smoke", () => {',
+	"  const view = render();",
+	'  assert.equal(view.state.tool, "selection");',
+	'  Keyboard.keyPress(view, "H");',
+	'  assert.equal(view.state.tool, "hand");',
+	'  assert.equal(archiveItem(true), "Archived");',
+	"  void extra;",
+	"});",
+].join("\n");
+const smokeReply = (code) =>
+	modelReply({ code, filename: SMOKE_FILENAME, assertion: "smoke" });
+const REVISED_APP =
+	"Tools: H hand, V selection, Escape finishes the line, Enter confirms. Hints: drag for a single line, click to start.";
+const REVISED_TEST =
+	'Render with render and import from "./logic.mjs" and drive via Keyboard keyPress. Query document for dialogs; dialogs render in portals. Send H for hand via Keyboard.';
+const smokeReplyWithNotes = (code, appNotes, testNotes) =>
+	modelReply({
+		app_notes: appNotes,
+		test_notes: testNotes,
+		code,
+		filename: SMOKE_FILENAME,
+		assertion: "smoke",
+	});
+// F07: a pinned target whose path contains a comma, which the sandbox
+// layering rejects. pinFixture cannot copy to such a path, so pin here.
+function pinCommaFixture(root) {
+	const target = join(root, "app,with,comma");
+	cpSync(fixture("app"), target, { recursive: true });
+	const env = localEnv({
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_AUTHOR_NAME: "Fixture",
+		GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+		GIT_COMMITTER_NAME: "Fixture",
+		GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+	});
+	const git = (...args) =>
+		runCommand("git", ["-C", target, ...args], { env }).trim();
+	git("init", "-q");
+	git("add", ".");
+	git("commit", "-qm", "Pin synthetic fixture");
+	return { target, revision: git("rev-parse", "HEAD") };
+}
 
 // Split literals avoid a key-shaped literal in committed source.
 const credential = ["ghp_", "A".repeat(24)].join("");
@@ -45,6 +209,14 @@ const homePath = ["/", "Users/", "someuser", "/file.txt"].join("");
 
 function notesChild(root, env, extra) {
 	const cli = entry("bin/foley.mjs");
+	// Self-check runs only when a runner is given; generation-only tests
+	// disable the sandbox so they stay on the notes loop alone. The
+	// self-check tests in TC-NOTES-19..23 pass --runner and therefore run
+	// the prove sandbox. On hosts without unshare the sandbox is
+	// unavailable and self_check is unavailable, which is also handled.
+	const childEnv = extra.includes("--runner")
+		? env
+		: { ...env, FOLEY_DISABLE_ISOLATION: "1" };
 	return startChild(
 		[
 			"--import",
@@ -53,7 +225,7 @@ function notesChild(root, env, extra) {
 			"notes",
 			...extra,
 		],
-		{ cwd: root, env },
+		{ cwd: root, env: childEnv },
 	);
 }
 
@@ -1108,5 +1280,986 @@ test("TC-NOTES-18", { timeout: 180000 }, async () => {
 				await child.stop();
 			}
 		}),
+	);
+});
+
+test("TC-NOTES-19", { timeout: 120000 }, async () => {
+	// Self-check: a passing first smoke test records passed with 1 round and
+	// the smoke test text; the notes request carries refused_test_calls.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					assert.ok(existsSync(out), "notes file must be written");
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 1);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 2);
+					const sent = server.requests.map((r) => r.raw).join("\n");
+					assert.match(sent, /refused_test_calls/);
+					const trace = readFileSync(join(root, "out", "trace.jsonl"), "utf8")
+						.trim()
+						.split("\n")
+						.filter(Boolean)
+						.map(JSON.parse);
+					const calls = trace.filter((e) => e.type === "request");
+					assert.equal(calls.length, 2);
+					assert.ok(calls.every((e) => e.stage === "notes"));
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-20", { timeout: 120000 }, async () => {
+	// Self-check: a failing smoke test sends its actual bounded runner
+	// diagnostic back, the revised notes persist, and the revised smoke
+	// test passes on the second round (F08: assert the parsed diagnostic,
+	// not the always-present `earlier_round` key).
+	await temporary((root) =>
+		withEmber(
+			root,
+			[
+				notesReply(),
+				smokeReply(SMOKE_FAIL),
+				smokeReplyWithNotes(SMOKE_PASS, REVISED_APP, REVISED_TEST),
+			],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(doc.app_notes, REVISED_APP);
+					assert.equal(doc.test_notes, REVISED_TEST);
+					assert.equal(server.requests.length, 3);
+					const firstSmoke = server.requests[1].body.messages;
+					const firstUser = JSON.parse(firstSmoke[1].content);
+					assert.equal(firstUser.earlier_round, null);
+					const secondSmoke = server.requests[2].body.messages;
+					const diagnostic = JSON.parse(
+						secondSmoke[secondSmoke.length - 1].content,
+					);
+					assert.equal(diagnostic.earlier_round?.reason, "test_error");
+					assert.equal(typeof diagnostic.earlier_round?.output, "string");
+					assert.ok(
+						diagnostic.earlier_round.output.length > 0 &&
+							diagnostic.earlier_round.output.length <= 4000,
+						"runner diagnostic must be bounded",
+					);
+					assert.ok(
+						diagnostic.earlier_round.output.includes("AssertionError") &&
+							diagnostic.earlier_round.output.includes("Not archived"),
+						"diagnostic must carry the actual runner failure",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-21", { timeout: 120000 }, async () => {
+	// Self-check: three failing smoke tests end in failed after 3 rounds; the
+	// notes file is still written.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[
+				notesReply(),
+				smokeReply(SMOKE_FAIL),
+				smokeReply(SMOKE_FAIL),
+				smokeReply(SMOKE_FAIL),
+			],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					assert.ok(
+						existsSync(out),
+						"notes file must be written even when self-check fails",
+					);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "failed");
+					assert.equal(doc.self_check?.rounds, 3);
+					assert.equal(doc.smoke_test, undefined);
+					assert.equal(server.requests.length, 4);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-22", { timeout: 120000 }, async () => {
+	// Self-check: a smoke test using a refused call is refused before it
+	// runs, the rule is fed back in the parsed next request, and three
+	// refused rounds end in failed. SMOKE_REFUSED would pass if run (the
+	// banned text is a comment), so `failed` here can only be the refusal
+	// before execution (F08: not a substring of the original request).
+	await temporary((root) =>
+		withEmber(
+			root,
+			[
+				notesReply(),
+				smokeReply(SMOKE_REFUSED),
+				smokeReply(SMOKE_REFUSED),
+				smokeReply(SMOKE_REFUSED),
+			],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "failed");
+					assert.equal(doc.self_check?.rounds, 3);
+					assert.equal(doc.smoke_test, undefined);
+					assert.equal(server.requests.length, 4);
+					const sent = server.requests.map((r) => r.raw).join("\n");
+					assert.match(sent, /refused_test_calls/);
+					const firstSmoke = server.requests[1].body.messages;
+					assert.ok(
+						!firstSmoke[firstSmoke.length - 1].content.includes(
+							"do not use any of refused_test_calls",
+						),
+						"the first smoke request carries no refusal feedback",
+					);
+					const secondSmoke = server.requests[2].body.messages;
+					assert.ok(
+						secondSmoke.length > firstSmoke.length,
+						"a feedback turn must have been appended",
+					);
+					const feedback = secondSmoke[secondSmoke.length - 1].content;
+					assert.ok(
+						feedback.includes("do not use any of refused_test_calls"),
+						"refusal rule must be fed back in the parsed diagnostic",
+					);
+					assert.ok(
+						!feedback.includes("AssertionError"),
+						"refusal feedback is the rule, not runner output",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-23", { timeout: 180000 }, async () => {
+	// Self-check: a budget refusal mid self-check still writes the notes
+	// with self_check failed. The boundary is the trial's observed ledger
+	// bound, not the internal pricing (rule 32): the trial holds each
+	// request so the reservation is visible before it settles.
+	let budget;
+	await temporary((root) =>
+		withEmber(
+			root,
+			[
+				modelReply(
+					{ app_notes: VALID_APP, test_notes: VALID_TEST },
+					{ hold: true },
+				),
+				modelReply(
+					{ code: SMOKE_PASS, filename: SMOKE_FILENAME, assertion: "smoke" },
+					{ hold: true },
+				),
+			],
+			async ({ env, server }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "trial.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				await server.waitForRequests(1);
+				const bound1 = readJson(join(root, "out", "ledger.json")).open[0]
+					?.upperBound;
+				assert.ok(
+					Number.isSafeInteger(bound1) && bound1 > 0,
+					"the first reservation must be observed in the ledger",
+				);
+				server.release(0);
+				await server.waitForRequests(2);
+				const bound2 = readJson(join(root, "out", "ledger.json")).open[0]
+					?.upperBound;
+				assert.ok(
+					Number.isSafeInteger(bound2) && bound2 > 0,
+					"the second reservation must be observed in the ledger",
+				);
+				server.release(1);
+				assert.equal((await child.done).code, 0);
+				const trialDoc = readJson(out);
+				assert.equal(trialDoc.self_check?.status, "passed");
+				budget = bound1;
+				assert.ok(budget > 0 && budget <= 400_000);
+			},
+		),
+	);
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				String(budget),
+				"--runner",
+				"node-test",
+			]);
+			const result = await child.done;
+			try {
+				assert.equal(result.code, 0, result.stderr);
+				assert.ok(
+					existsSync(out),
+					"mid self-check budget refusal still writes notes",
+				);
+				const doc = readJson(out);
+				assert.equal(doc.self_check?.status, "failed");
+				assert.equal(doc.smoke_test, undefined);
+				assert.equal(server.requests.length, 1);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
+
+test("TC-NOTES-24", { timeout: 240000 }, async () => {
+	// F01: exit 0 without an executed, passing test is not `passed`:
+	// candidates with no test and with only a skipped test end in `failed`.
+	const candidates = [
+		["empty", SMOKE_EMPTY],
+		["skipped", SMOKE_SKIPPED],
+	];
+	for (const [label, code] of candidates) {
+		await temporary((root) =>
+			withEmber(
+				root,
+				[notesReply(), smokeReply(code), smokeReply(code), smokeReply(code)],
+				async ({ server, env }) => {
+					const { target } = pinFixture(root);
+					const out = join(root, "generated-notes.json");
+					const child = notesChild(root, env, [
+						"--target",
+						target,
+						"--out",
+						out,
+						"--case-budget",
+						"100000",
+						"--runner",
+						"node-test",
+					]);
+					try {
+						const result = await child.done;
+						assert.equal(result.code, 0, `${label}: ${result.stderr}`);
+						assert.ok(existsSync(out), `${label}: notes must be written`);
+						const doc = readJson(out);
+						assert.equal(
+							doc.self_check?.status,
+							"failed",
+							`${label}: no passing evidence must not be passed`,
+						);
+						assert.equal(doc.self_check?.rounds, 3, label);
+						assert.equal(doc.smoke_test, undefined, label);
+						assert.equal(server.requests.length, 4, label);
+					} finally {
+						await child.stop();
+					}
+				},
+			),
+		);
+	}
+});
+
+test("TC-NOTES-25", { timeout: 120000 }, async () => {
+	// F02: credential-shaped runner output is filtered with
+	// hasCredentialShape before truncating and feeding back.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_FAIL_CREDENTIAL), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(server.requests.length, 3);
+					const secondSmoke = server.requests[2].body.messages;
+					const diagnostic = JSON.parse(
+						secondSmoke[secondSmoke.length - 1].content,
+					);
+					const output = diagnostic.earlier_round?.output;
+					assert.equal(typeof output, "string");
+					assert.ok(
+						!output.includes(credential),
+						"credential shape must be withheld from feedback",
+					);
+					assert.ok(
+						!JSON.stringify(server.requests[2].body).includes(credential),
+						"no request may carry the credential shape",
+					);
+					assert.ok(output.length <= 4000, "feedback stays bounded");
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-26", { timeout: 120000 }, async () => {
+	// F03: an invalid manifest refuses before any model call; the smoke
+	// test never runs without validated restrictions.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				mkdirSync(join(root, "fixtures", "pairs"), { recursive: true });
+				writeFileSync(
+					join(root, "fixtures", "pairs", "pairs.json"),
+					JSON.stringify({
+						schema: "foley.pairs/1",
+						pairs: [],
+						refused_test_calls: "not-an-array",
+					}),
+				);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 2, result.stderr);
+					assert.match(result.stderr, /pair_invalid/, result.stderr);
+					assert.equal(existsSync(out), false);
+					assert.equal(server.requests.length, 0);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-27", { timeout: 120000 }, async () => {
+	// F04: `notes` exposes --memory-mib so the smoke test can use the same
+	// limit prove uses for the checkout (pair 8418: 2048 MiB).
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+				"--memory-mib",
+				"2048",
+			]);
+			try {
+				const result = await child.done;
+				assert.equal(result.code, 0, result.stderr);
+				assert.ok(existsSync(out));
+				const doc = readJson(out);
+				assert.equal(doc.self_check?.status, "unavailable");
+				assert.equal(server.requests.length, 1);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const { target } = pinFixture(root);
+			const out = join(root, "generated-notes.json");
+			const child = notesChild(root, env, [
+				"--target",
+				target,
+				"--out",
+				out,
+				"--case-budget",
+				"100000",
+				"--memory-mib",
+				"999999",
+			]);
+			try {
+				const result = await child.done;
+				assert.equal(result.code, 2, result.stderr);
+				assert.match(result.stderr, /memory-mib must be/, result.stderr);
+				assert.equal(server.requests.length, 0);
+				assert.equal(existsSync(out), false);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
+
+test("TC-NOTES-28", async () => {
+	// F05: generation and loading limits are aligned. A 50 KiB smoke test
+	// fits the 64 KiB file but exceeds the generation cap, so it is
+	// refused; a small passing doc still round-trips through the loader.
+	const validateNotesFile = await product("src/notes.mjs", "validateNotesFile");
+	const loadNotesFile = await product("src/notes.mjs", "loadNotesFile");
+	const baseNotes = {
+		schema: "foley.notes/1",
+		app_notes: VALID_APP,
+		test_notes: VALID_TEST,
+		model: "muse-ember-1.0",
+		target_revision: "0".repeat(40),
+		files_read: [],
+		cost_micro_usd: 0,
+		generated_at: "2026-12-01T00:00:00.000Z",
+		self_check: { status: "passed", rounds: 1 },
+	};
+	const largeSmoke = "x".repeat(50 * 1024);
+	const largeDoc = { ...baseNotes, smoke_test: largeSmoke };
+	assert.notEqual(
+		validateNotesFile(largeDoc),
+		null,
+		"a 50 KiB smoke test must be refused",
+	);
+	const smallDoc = { ...baseNotes, smoke_test: 'test("smoke", () => {})' };
+	assert.equal(validateNotesFile(smallDoc), null);
+	await temporary(async (root) => {
+		const file = join(root, "notes.json");
+		writeJson(file, smallDoc);
+		const loaded = await loadNotesFile(file);
+		assert.equal(loaded.doc.smoke_test, smallDoc.smoke_test);
+		const badFile = join(root, "bad.json");
+		writeJson(badFile, largeDoc);
+		await assert.rejects(() => loadNotesFile(badFile), /notes_invalid/);
+	});
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const cli = entry("bin/foley.mjs");
+			const { target, revision } = pinFixture(root);
+			const fixed = pinFixture(root, "app-fixed");
+			const recording = join(root, "recording.mp4");
+			copyFileSync(clip, recording);
+			const probe = join(root, "probe.json");
+			writeJson(probe, {
+				video: { accepted: false },
+				audio: { accepted: false },
+			});
+			const notesFile = join(root, "notes.json");
+			writeJson(notesFile, largeDoc);
+			const child = startChild(
+				[
+					"--import",
+					fixture("stages", "loopback-only.mjs"),
+					cli,
+					"run",
+					"1",
+					"--issue-url",
+					"https://example.invalid/issues/1",
+					"--fixture",
+					"--recording",
+					recording,
+					"--target",
+					target,
+					"--revision",
+					revision,
+					"--fixed-target",
+					fixed.target,
+					"--app-origin",
+					"http://127.0.0.1:1",
+					"--runner",
+					"node-test",
+					"--case-budget",
+					"100000",
+					"--probe",
+					probe,
+					"--notes",
+					notesFile,
+					"--dry-run",
+				],
+				{ cwd: root, env },
+			);
+			try {
+				const result = await child.done;
+				assert.equal(result.code, 2, result.stderr);
+				assert.match(result.stderr, /notes/, result.stderr);
+				assert.equal(server.requests.length, 0);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
+
+test("TC-NOTES-29", async () => {
+	// F06: self_check rounds are status-specific, and legacy notes without
+	// self_check load as unavailable: recorded, warned, never refused.
+	const validateNotesFile = await product("src/notes.mjs", "validateNotesFile");
+	const loadNotesFile = await product("src/notes.mjs", "loadNotesFile");
+	const validateRun = await product("src/run-schema.mjs", "validateRun");
+	const baseNotes = {
+		schema: "foley.notes/1",
+		app_notes: VALID_APP,
+		test_notes: VALID_TEST,
+		model: "muse-ember-1.0",
+		target_revision: "0".repeat(40),
+		files_read: [],
+		cost_micro_usd: 0,
+		generated_at: "2026-12-01T00:00:00.000Z",
+	};
+	assert.notEqual(
+		validateNotesFile({
+			...baseNotes,
+			self_check: { status: "passed", rounds: 0 },
+			smoke_test: 'test("smoke", () => {})',
+		}),
+		null,
+		"passed with 0 rounds must be refused",
+	);
+	assert.equal(
+		validateNotesFile({
+			...baseNotes,
+			self_check: { status: "passed", rounds: 1 },
+			smoke_test: 'test("smoke", () => {})',
+		}),
+		null,
+	);
+	assert.notEqual(
+		validateNotesFile({
+			...baseNotes,
+			self_check: { status: "unavailable", rounds: 1 },
+		}),
+		null,
+		"unavailable with positive rounds must be refused",
+	);
+	assert.equal(
+		validateNotesFile({
+			...baseNotes,
+			self_check: { status: "unavailable", rounds: 0 },
+		}),
+		null,
+	);
+	assert.equal(
+		validateNotesFile({
+			...baseNotes,
+			self_check: { status: "failed", rounds: 0 },
+		}),
+		null,
+	);
+	assert.equal(
+		validateNotesFile({
+			...baseNotes,
+			self_check: { status: "failed", rounds: 3 },
+		}),
+		null,
+	);
+	const runBase = {
+		schema: "foley.run/1",
+		issue: 1,
+		issue_url: "https://example.invalid/issues/1",
+		target_revision: "0".repeat(40),
+		fixture: true,
+		state: "finished",
+		recording: "recording.mp4",
+		steps: archive.steps,
+		predicate: archive.predicate,
+		anchors: [{ file: "logic.mjs", line: 1 }],
+		replay: { screenshots: [], events: [] },
+		test: { path: "regression.test.mjs", verdict: "verified" },
+		verdict: "proof_verified",
+		cost_micro_usd: 0,
+		error: null,
+	};
+	const provenance = (selfCheck) => ({
+		source: "ember",
+		file_sha256: "0".repeat(64),
+		model: "muse-ember-1.0",
+		self_check: selfCheck,
+	});
+	assert.equal(
+		validateRun({
+			...runBase,
+			notes: provenance({ status: "passed", rounds: 0 }),
+		}),
+		false,
+		"run provenance passed with 0 rounds must be invalid",
+	);
+	assert.equal(
+		validateRun({
+			...runBase,
+			notes: provenance({ status: "passed", rounds: 1 }),
+		}),
+		true,
+	);
+	assert.equal(
+		validateRun({
+			...runBase,
+			notes: provenance({ status: "unavailable", rounds: 2 }),
+		}),
+		false,
+		"run provenance unavailable with positive rounds must be invalid",
+	);
+	assert.equal(
+		validateRun({
+			...runBase,
+			notes: provenance({ status: "unavailable", rounds: 0 }),
+		}),
+		true,
+	);
+	await temporary(async (root) => {
+		const file = join(root, "legacy.json");
+		writeJson(file, baseNotes);
+		const loaded = await loadNotesFile(file);
+		assert.deepEqual(loaded.doc.self_check, {
+			status: "unavailable",
+			rounds: 0,
+		});
+	});
+	await temporary((root) =>
+		withEmber(root, [notesReply()], async ({ server, env }) => {
+			const cli = entry("bin/foley.mjs");
+			const { target, revision } = pinFixture(root);
+			const fixed = pinFixture(root, "app-fixed");
+			const recording = join(root, "recording.mp4");
+			copyFileSync(clip, recording);
+			const probe = join(root, "probe.json");
+			writeJson(probe, {
+				video: { accepted: false },
+				audio: { accepted: false },
+			});
+			const notesFile = join(root, "notes.json");
+			writeJson(notesFile, baseNotes);
+			const child = startChild(
+				[
+					"--import",
+					fixture("stages", "loopback-only.mjs"),
+					cli,
+					"run",
+					"1",
+					"--issue-url",
+					"https://example.invalid/issues/1",
+					"--fixture",
+					"--recording",
+					recording,
+					"--target",
+					target,
+					"--revision",
+					revision,
+					"--fixed-target",
+					fixed.target,
+					"--app-origin",
+					"http://127.0.0.1:1",
+					"--runner",
+					"node-test",
+					"--case-budget",
+					"100000",
+					"--probe",
+					probe,
+					"--notes",
+					notesFile,
+					"--dry-run",
+				],
+				{ cwd: root, env },
+			);
+			try {
+				const result = await child.done;
+				// Hosts without unshare refuse later in preflight with
+				// tool_absent; the legacy warning still prints before that.
+				assert.ok(
+					result.code === 0 ||
+						(result.code === 2 && result.stderr.includes("tool_absent")),
+					result.stderr,
+				);
+				assert.match(
+					result.stderr,
+					/warning: notes self-check unavailable in 0 round\(s\)/,
+					result.stderr,
+				);
+				assert.equal(server.requests.length, 0);
+			} finally {
+				await child.stop();
+			}
+		}),
+	);
+});
+
+test("TC-NOTES-30", { timeout: 120000 }, async () => {
+	// F07: a sandbox setup failure (comma in the checkout path) is a typed
+	// unavailable self-check and the notes are still written.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinCommaFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					assert.ok(existsSync(out), "notes must be written");
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "unavailable");
+					assert.equal(doc.self_check?.rounds, 0);
+					assert.equal(doc.app_notes, VALID_APP);
+					assert.equal(server.requests.length, 2);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-31", { timeout: 120000 }, async () => {
+	// A smoke test with a tryImport-style dynamic import fallback is
+	// refused before it runs, the static-only rule is fed back, and Ember
+	// is re-asked. The dynamic candidate would pass if run, so `passed`
+	// in 2 rounds proves the first round was refused, not executed.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_DYNAMIC), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 3);
+					const secondSmoke = server.requests[2].body.messages;
+					const feedback = secondSmoke[secondSmoke.length - 1].content;
+					assert.ok(
+						feedback.includes("static top-level import"),
+						"feedback must name the static-only rule",
+					);
+					assert.ok(
+						feedback.includes("dynamic import"),
+						"feedback must mention dynamic import",
+					);
+					assert.ok(
+						!feedback.includes("AssertionError"),
+						"refusal feedback is the rule, not runner output",
+					);
+					const firstSmoke = server.requests[1].body.messages;
+					const systemContent = firstSmoke[0].content;
+					assert.ok(
+						systemContent.includes("static top-level import") &&
+							systemContent.includes("dynamic import"),
+						"self-check request must tell Ember the static-only rule",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-32", { timeout: 120000 }, async () => {
+	// A smoke test importing a path not named in test_notes is refused
+	// with feedback naming the missing path; the rule counts as a round.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_MISSING_PATH), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 3);
+					const secondSmoke = server.requests[2].body.messages;
+					const feedback = secondSmoke[secondSmoke.length - 1].content;
+					assert.ok(
+						feedback.includes("./missing-not-in-notes.mjs"),
+						"feedback must name the missing path",
+					);
+					assert.ok(
+						feedback.includes("must appear in test_notes"),
+						"feedback must state the notes rule",
+					);
+					assert.ok(
+						!feedback.includes("ERR_MODULE_NOT_FOUND") &&
+							!feedback.includes("Failed to resolve import"),
+						"missing-path refusal is the rule, not an import error",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-33", { timeout: 120000 }, async () => {
+	// A static-import smoke test whose paths are all in test_notes passes
+	// in one round; builtins (node:) need not be named in the notes.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 1);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 2);
+					const smoke = server.requests[1].body.messages;
+					assert.ok(
+						!smoke[smoke.length - 1].content.includes(
+							"must appear in test_notes",
+						),
+						"a passing first round carries no refusal feedback",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
 	);
 });

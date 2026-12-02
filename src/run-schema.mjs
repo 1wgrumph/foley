@@ -271,11 +271,22 @@ export const fixArtifacts = (fix) =>
 // `foley.notes/1` file written by Ember. Ember runs name the file digest
 // and the model; manifest runs carry neither.
 const SHA256_HEX = /^[0-9a-f]{64}$/;
+const SELF_CHECK_STATUSES = new Set(["passed", "failed", "unavailable"]);
+// F06: status-specific rounds, matching src/notes.mjs validSelfCheck.
+const isValidSelfCheck = (v) =>
+	isObject(v) &&
+	SELF_CHECK_STATUSES.has(v.status) &&
+	Number.isSafeInteger(v.rounds) &&
+	v.rounds >= 0 &&
+	v.rounds <= 3 &&
+	(v.status !== "passed" || v.rounds >= 1) &&
+	(v.status !== "unavailable" || v.rounds === 0);
 export function validNotes(notes) {
 	if (!isObject(notes)) return false;
 	if (notes.source === "manifest") {
 		if (notes.file_sha256 !== undefined || notes.model !== undefined)
 			return false;
+		if (notes.self_check !== undefined) return false;
 		return true;
 	}
 	if (notes.source !== "ember") return false;
@@ -284,6 +295,7 @@ export function validNotes(notes) {
 		SHA256_HEX.test(notes.file_sha256) &&
 		typeof notes.model === "string" &&
 		notes.model !== "" &&
+		(notes.self_check === undefined || isValidSelfCheck(notes.self_check)) &&
 		!hasCredentialShape(JSON.stringify(notes))
 	);
 }
