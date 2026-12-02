@@ -8,7 +8,7 @@ implements it. Paths are relative to the repository root.
 
 | File | Role |
 | --- | --- |
-| `bin/foley.mjs` | Command line: `run`, `backlog`, `eval`, `spend`, `baseline`, `--version`, `help`. Maps outcomes to exit codes 0 to 3 |
+| `bin/foley.mjs` | Command line: `run`, `backlog`, `eval`, `notes`, `spend`, `baseline`, `--version`, `help`. Maps outcomes to exit codes 0 to 3 |
 | `src/run.mjs` | Preflight checks, the run lock, the stage journal, the run document, the static replay page and the core-proof record. Shared by `run` and `backlog` |
 | `src/ember.mjs` | The only module that opens a network connection. Muse Ember client (`callEmber`, and `callEmberComputer` for the measured computer-use call, which no stage uses), spend governor, ledger and trace. Media bounds come from `fixtures/ember/bounds.json` |
 | `src/watch.mjs` | Recording to steps and a failure predicate. Checks the media, samples frames with `ffmpeg` |
@@ -18,13 +18,14 @@ implements it. Paths are relative to the repository root.
 | `src/predicate.mjs` | Checks a typed predicate against the live page: `visible_text`, `element_count`, `console_error`, `canvas_state` |
 | `src/prove.mjs` | Regression-test loop. Runs each candidate through `tools/isolate.sh` on the bug build and the fixed build |
 | `src/fix.mjs` | Fix and retake. Asks Ember for a source patch after a kept test, checks each edit, runs the kept test and nearby target tests with the patch in the sandbox, builds the patched page and replays the reproducing steps on it with video |
+| `src/notes.mjs` | Ember-generated target notes for `foley notes`: bounded grep/read tool loop over the checkout's tracked files, `foley.notes/1` validation, and `--notes` file loading |
 | `tools/isolate.sh` | Sandbox for model-written tests, patched source and the patched page build (`vite-build`) |
 | `src/report.mjs` | Draft issue comment, `comment.md` |
 | `src/backlog.mjs` | Runs a dated census one issue at a time and resumes after interruption |
 | `src/eval.mjs`, `src/score.mjs` | Held-out evaluation and its scores |
 | `src/run-schema.mjs` | Schemas for steps and run documents, the spend summary and the core-proof check |
 | `src/text-safety.mjs` | One policy for model text: the credential-shape check used at the input and display boundaries, the re-ask builder shared by watch, repro and fix, and the refused-call match shared by prove and the core-proof check |
-| `src/target-profile.mjs` | The Excalidraw target profile that census and evaluation runs share with pair runs: the manifest's app and test notes, the refused state-setting test calls, and the test memory limit |
+| `src/target-profile.mjs` | The Excalidraw target profile that census, evaluation and pair runs share: the manifest's app and test notes, the refused state-setting test calls, and the test memory limit. A `--notes` file replaces only the two notes |
 | `src/live.mjs` | Read-only loopback server for `foley run --live` |
 | `ui/` | Replay page source. `ui/build.mjs` writes `ui/dist/replay.html`; `ui/render.mjs` fills it per run. `ui/census.mjs` renders the census index page |
 | `tools/census-page.mjs`, `tools/export-trace.mjs` | Write the census index from a rows file, and the publishable trace of one run from its own call records |
@@ -65,10 +66,16 @@ Text version:
 3. watch, repro, prove and fix call Muse Ember only through the `callEmber`
    function of `src/ember.mjs`. locate and report make no model call. fix
    runs only after a kept test (`verified` or `red_test`); otherwise its
-   status is `not_applicable`.
+   status is `not_applicable`. `foley notes` (`src/notes.mjs`) is a standalone
+   command with the same path: Ember sees the checkout alone through a bounded
+   grep/read loop (at most 8 tool turns, one re-ask) under stage `notes`.
 4. After report, `src/run.mjs` writes the final run document, the static
    replay page, the artifact trace and the core-proof record. It writes
-   `completion.json` last, and only after `checkCoreProof` passes.
+   `completion.json` last, and only after `checkCoreProof` passes. A run
+   records its notes provenance (`manifest` or `ember` with file hash and
+   model) in `run.json`; `--notes FILE` replaces the manifest's `app_notes`
+   and `test_notes` for that run and refuses before any model call when the
+   file is missing, not `foley.notes/1`, or malformed.
 
 ## The run folder
 
@@ -93,7 +100,7 @@ demo writes the same files to `out/demo-offline/out/runs/1/`.
 | `fix/rejected/<n>/` | `src/fix.mjs`, `src/repro.mjs` | Rejected retakes that ran and rejected the patch (`shows_failure`, `inconclusive`) on the patched page, one folder per patch round: `replay.json`, `screenshots/` and `retake.webm` |
 | `fixed-check/` | `src/run.mjs` | Pair runs only: the reproducing actions replayed on the fixed build, with no model call |
 | `comment.md` | `src/report.mjs` | Draft comment: steps, anchors, test, patch, verdict, cost |
-| `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost. `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |
+| `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost, and its notes provenance (`manifest` or `ember` with file hash and model). `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |
 | `replay.html` | `src/run.mjs`, `ui/render.mjs` | Self-contained replay page |
 | `artifact-trace.jsonl` | `src/run.mjs` | SHA-256 of each artifact |
 | `core-proof.json` | `src/run.mjs` | `foley.core-proof/1`: stage results, rerun result, artifact digests |
@@ -123,7 +130,7 @@ Recordings, model output and model-written test code are untrusted.
 | API key | Read from `MODEL_API_KEY` by `src/ember.mjs` only. Not logged, traced or passed to a child process | `src/ember.mjs`, `src/locate.mjs` (`childEnv`) |
 | Network | Only `src/ember.mjs` opens a connection, to one fixed host and model. Test mode accepts only literal loopback addresses | `src/ember.mjs` |
 | Recording | Type, size, duration and content checked before any copy or request | `src/watch.mjs`, `src/run.mjs` |
-| Model reply | Must be a JSON object that passes its schema. A whole repro turn is checked before any action runs. No string with a credential shape is kept, shown or sent back, and a re-ask names the broken rule without quoting the rejected value | `src/run-schema.mjs`, `src/repro.mjs`, `src/watch.mjs`, `src/fix.mjs`, `src/text-safety.mjs` |
+| Model reply | Must be a JSON object that passes its schema. A whole repro turn is checked before any action runs. No string with a credential shape or home path is kept, shown or sent back, and a re-ask names the broken rule without quoting the rejected value | `src/run-schema.mjs`, `src/repro.mjs`, `src/watch.mjs`, `src/fix.mjs`, `src/notes.mjs`, `src/text-safety.mjs` |
 | Browser | One exact local origin; other origins, file URLs and downloads blocked and recorded | `src/repro.mjs` |
 | Model-written test | Runs only in the sandbox, with no network and an empty environment. A test that uses a state-setting call the target's configuration refuses is not run | `tools/isolate.sh`, `src/prove.mjs` |
 | Model-written patch | Edits name tracked source files inside the target and are applied only in the sandbox overlay; the target checkout is never written. The patched page build runs in the sandbox, and the retake runs the patched code only in Chromium under the origin lock | `src/fix.mjs`, `tools/isolate.sh`, `src/repro.mjs` |
@@ -147,4 +154,5 @@ and an unknown value is refused.
 | Predicate kind | `visible_text`, `element_count`, `console_error`, `canvas_state` | `src/predicate.mjs` |
 | Run state | `empty`, `running`, `error`, `disconnected`, `finished` | `src/run-schema.mjs` |
 | Browser action | `click`, `double_click`, `drag`, `move`, `scroll`, `type`, `key_press`, `wait`, `screenshot`; pointer actions `pointer_click`, `pointer_double_click`, `pointer_move`, `pointer_drag` (viewport x, y; drag also to_x, to_y) | `src/repro.mjs`, `src/run-schema.mjs` |
+| Notes source | `manifest`, `ember` (with `file_sha256` and `model`) | `src/run-schema.mjs` |
 | Exit code | 0 success or verified proof, 1 no verified proof or backlog interrupted, 2 refused before any model call, 3 error | `bin/foley.mjs` |

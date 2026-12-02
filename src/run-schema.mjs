@@ -267,6 +267,27 @@ export const fixArtifacts = (fix) =>
 			].filter(Boolean)
 		: [];
 
+// Which target notes the run used (wave 16): manifest notes, or a
+// `foley.notes/1` file written by Ember. Ember runs name the file digest
+// and the model; manifest runs carry neither.
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+export function validNotes(notes) {
+	if (!isObject(notes)) return false;
+	if (notes.source === "manifest") {
+		if (notes.file_sha256 !== undefined || notes.model !== undefined)
+			return false;
+		return true;
+	}
+	if (notes.source !== "ember") return false;
+	return (
+		typeof notes.file_sha256 === "string" &&
+		SHA256_HEX.test(notes.file_sha256) &&
+		typeof notes.model === "string" &&
+		notes.model !== "" &&
+		!hasCredentialShape(JSON.stringify(notes))
+	);
+}
+
 export function validateRun(run) {
 	if (!isObject(run) || run.schema !== "foley.run/1") return false;
 	const anchor = (a) =>
@@ -294,7 +315,8 @@ export function validateRun(run) {
 		nullable(run.verdict, (v) => STATUSES.has(v)) &&
 		isCount(run.cost_micro_usd) &&
 		nullable(run.error, (v) => typeof v === "string") &&
-		optional(run.fix, validFix)
+		optional(run.fix, validFix) &&
+		optional(run.notes, validNotes)
 	);
 }
 

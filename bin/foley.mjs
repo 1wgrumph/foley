@@ -2,12 +2,19 @@
 // Foley command line (DES-FOL-R13, R14, R15). Exit codes: 0 success or verified
 // proof; 1 finished without a verified proof, or backlog interrupted; 2 refused
 // (bad argument or missing prerequisite, before any model call); 3 error.
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+} from "node:path";
 import { parseArgs } from "node:util";
 import { backlog } from "../src/backlog.mjs";
-import { recordBaseline } from "../src/ember.mjs";
+import { callEmber, recordBaseline } from "../src/ember.mjs";
 import {
 	budget,
 	CEILING,
@@ -20,6 +27,7 @@ import {
 	readOptional,
 } from "../src/eval.mjs";
 import { startLive } from "../src/live.mjs";
+import { generateNotes, loadNotesFile, NOTES_CASE } from "../src/notes.mjs";
 import { serveBuild } from "../src/prove.mjs";
 import {
 	checkRecording,
@@ -41,15 +49,19 @@ const HELP = `usage: foley <command> [options]
   run <issue> --issue-url URL --recording FILE --target DIR --revision SHA
       --app-origin URL --runner node-test|vitest --case-budget MICRO_USD
       [--fixed-target DIR] [--probe FILE] [--fixture] [--live] [--dry-run]
+      [--notes FILE]
   run --pair <issue> --recording FILE --case-budget MICRO_USD
-      [--probe FILE] [--live] [--dry-run]   (bug and fixed builds from
+      [--probe FILE] [--live] [--dry-run] [--notes FILE]   (bug and fixed builds from
       fixtures/pairs/pairs.json and out/pairs/<issue>/)
   backlog <census.json> --target DIR --app-origin URL --runner NAME
       [--per-issue-usd USD | --case-budget MICRO_USD] [--budget-usd USD]
       [--fixed-target DIR] [--probe FILE] [--media-dir DIR] [--max-issues N]
-      [--dry-run]
+      [--dry-run] [--notes FILE]
   eval [--labels FILE] [--budget-usd USD] [--max-issues N] [--dry-run]
       [--target DIR --app-origin URL --runner NAME and the backlog options]
+      [--notes FILE]
+  notes --target DIR --out FILE [--case-budget MICRO_USD] [--live] [--dry-run]
+      (Ember writes foley.notes/1 from the target checkout alone)
   spend [--dry-run]
   baseline <micro-usd>
   --version | help
@@ -74,6 +86,8 @@ const OPTIONS = {
 	"max-issues": { type: "string" },
 	labels: { type: "string" },
 	pair: { type: "string" },
+	notes: { type: "string" },
+	out: { type: "string" },
 	"budget-usd": { type: "string" },
 	"per-issue-usd": { type: "string" },
 	version: { type: "boolean" },
@@ -87,6 +101,55 @@ const OUT = () => join(process.cwd(), "out");
 const integer = (text) =>
 	/^\d+$/.test(text ?? "") ? Number(text) : Number.NaN;
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
+
+// A `--notes FILE` override, or null for the manifest. A bad file is a typed
+// refusal before any model call; the refusal never quotes a rejected value.
+async function loadNotesOverride(v) {
+	if (v.notes === undefined) return null;
+	return loadNotesFile(insideCwd(v.notes, "--notes"));
+}
+
+function withNotes(o, notes) {
+	if (notes) {
+		o.appNotes = notes.appNotes;
+		o.testNotes = notes.testNotes;
+		o.notes = {
+			source: "ember",
+			file_sha256: notes.fileSha256,
+			model: notes.model,
+		};
+	} else o.notes = { source: "manifest" };
+	return o;
+}
+
+// The `--out FILE` of `foley notes`: it need not exist yet, but must stay
+// inside the working directory. The parent is canonicalised, so an output
+// under a symlinked cwd (for example /var on macOS) still resolves inside.
+function outPath(text) {
+	if (text === undefined || text === "")
+		throw new Refusal("bad_argument", "--out is required");
+	const cwd = realpathSync(process.cwd());
+	const resolved = resolve(process.cwd(), text);
+	let real = resolved;
+	try {
+		real = join(realpathSync(dirname(resolved)), basename(resolved));
+	} catch {
+		real = join(cwd, relative(process.cwd(), resolved));
+	}
+	const rel = relative(cwd, real);
+	if (
+		rel === ".." ||
+		rel.startsWith(`..${"/"}`) ||
+		isAbsolute(rel) ||
+		rel === "" ||
+		real.includes("\0")
+	)
+		throw new Refusal(
+			"outside_working_tree",
+			"--out is outside the working directory",
+		);
+	return real;
+}
 
 function common(v) {
 	return {
@@ -111,6 +174,9 @@ const PAIR_FIXED = [
 ];
 
 async function runOptions(issue, v) {
+	// A bad notes file refuses before any model call, and before pair
+	// resolution, so `run --pair --notes <bad>` names the notes file.
+	const notes = await loadNotesOverride(v);
 	if (v.pair === undefined) {
 		if (!v["issue-url"] || !v.recording)
 			throw new Refusal(
@@ -124,6 +190,7 @@ async function runOptions(issue, v) {
 			recording: v.recording,
 			fixture: v.fixture,
 		});
+		withNotes(o, notes);
 		o.recordingSha256 = await checkRecording(o.recording);
 		return o;
 	}
@@ -142,6 +209,8 @@ async function runOptions(issue, v) {
 		recording: v.recording,
 		fixture: v.fixture,
 	});
+	// The manifest's refused calls and memory stay; only the notes change.
+	withNotes(o, notes);
 	o.recordingSha256 = await checkRecording(o.recording);
 	if (o.recordingSha256 !== pair.recordingSha256)
 		throw new Refusal(
@@ -249,6 +318,8 @@ async function processCensus(census, v, { total, perIssue, population }) {
 	const mediaDir = insideCwd(v["media-dir"] ?? "media/cache", "--media-dir");
 	const maxIssues =
 		v["max-issues"] === undefined ? undefined : integer(v["max-issues"]);
+	// A bad notes file refuses before any model call, including dry runs.
+	const notes = await loadNotesOverride(v);
 	const profile = targetProfile();
 	const base = preflight({
 		...common(v),
@@ -258,12 +329,20 @@ async function processCensus(census, v, { total, perIssue, population }) {
 		fixture: v.fixture,
 		...profile,
 	});
+	// The manifest's refused calls and memory stay; only the notes change.
+	withNotes(base, notes);
 	const eligible = (census.candidates ?? []).filter(
 		(c) => c.status === "eligible_not_attempted",
 	);
 	const profiles = new Map();
-	for (const c of eligible.slice(0, maxIssues ?? eligible.length))
-		profiles.set(c.issue, targetProfile(c.issue));
+	for (const c of eligible.slice(0, maxIssues ?? eligible.length)) {
+		const per = targetProfile(c.issue);
+		if (notes) {
+			per.appNotes = notes.appNotes;
+			per.testNotes = notes.testNotes;
+		}
+		profiles.set(c.issue, per);
+	}
 	const recordings = new Map();
 	for (const c of eligible.slice(0, maxIssues ?? eligible.length))
 		recordings.set(c.issue, await cachedMedia(c, mediaDir));
@@ -275,9 +354,17 @@ async function processCensus(census, v, { total, perIssue, population }) {
 	}
 	const caseBudget = envelope({ outDir: OUT(), population, total, perIssue });
 	const unlock = await lockRun();
+	const perIssueProfile = (issue) => {
+		const per = profiles.get(issue) ?? targetProfile(issue);
+		if (notes) {
+			per.appNotes = notes.appNotes;
+			per.testNotes = notes.testNotes;
+		}
+		return per;
+	};
 	const options = async (c) => ({
 		...base,
-		...(profiles.get(c.issue) ?? targetProfile(c.issue)),
+		...perIssueProfile(c.issue),
 		caseBudget: await caseBudget(c.issue),
 		issue: c.issue,
 		issueUrl: c.url,
@@ -313,6 +400,8 @@ async function processCensus(census, v, { total, perIssue, population }) {
 // Evaluation subject: exactly the frozen held-out issues. New attempts run only
 // with --target and a non-zero --max-issues, on held-out census rows only.
 async function runEval(_, v) {
+	// A bad notes file refuses even when this eval makes no new attempts.
+	await loadNotesOverride(v);
 	const limits = envelopes(v, CEILING.eval);
 	const { ids, labels } = await heldOutIds(
 		insideCwd(v.labels ?? HELD_OUT, "--labels"),
@@ -372,7 +461,66 @@ async function baseline([amount]) {
 	return 0;
 }
 
-const COMMANDS = { run, backlog: runBacklog, eval: runEval, spend, baseline };
+// `foley notes`: Ember writes `foley.notes/1` from the target checkout alone.
+// The flag `--live` is accepted for symmetry with `run`; the model
+// configuration (FOLEY_OFFLINE / MODEL_API_KEY) decides test versus live.
+async function notesCmd(extra, v) {
+	if (extra.length)
+		throw new Refusal("bad_argument", "notes takes no positional arguments");
+	if (!v.target) throw new Refusal("bad_argument", "--target is required");
+	const target = insideCwd(v.target, "--target");
+	const out = outPath(v.out);
+	const caseBudget =
+		v["case-budget"] === undefined
+			? CEILING.perIssue
+			: integer(v["case-budget"]);
+	if (
+		!Number.isSafeInteger(caseBudget) ||
+		caseBudget <= 0 ||
+		caseBudget > CEILING.perIssue
+	)
+		throw new Refusal(
+			"bad_argument",
+			"--case-budget must be a positive integer of micro-dollars at most 400000",
+		);
+	if (v["dry-run"]) {
+		console.log("dry run: notes ready; no model call made");
+		return 0;
+	}
+	// No run lock: the ledger's own lock serialises spend, and `--out` is a
+	// standalone file that no stage journal owns.
+	const result = await generateNotes({
+		targetDir: target,
+		callEmber,
+		caseId: NOTES_CASE,
+		caseBudget,
+	});
+	if (result.status === "ok") {
+		await mkdir(dirname(out), { recursive: true });
+		const tmp = `${out}.${process.pid}.tmp`;
+		await writeFile(tmp, `${JSON.stringify(result.doc, null, 2)}\n`);
+		await rename(tmp, out);
+		console.log(
+			`notes written to ${out} (${result.doc.cost_micro_usd} micro-USD, ${result.doc.files_read.length} files read)`,
+		);
+		return 0;
+	}
+	if (result.status === "budget_refused")
+		throw new Refusal(
+			"budget_refused",
+			"notes case budget refused before any request was sent",
+		);
+	throw new Error(`notes failed: ${result.status}`);
+}
+
+const COMMANDS = {
+	run,
+	backlog: runBacklog,
+	eval: runEval,
+	notes: notesCmd,
+	spend,
+	baseline,
+};
 
 async function main(argv) {
 	let parsed;

@@ -92,10 +92,7 @@ test("TC-NOTES-1", { timeout: 120000 }, async () => {
 					);
 					assert.equal(server.requests.length, 2);
 					// Stage is `notes` on every call, through the ledger.
-					const trace = readFileSync(
-						join(root, "out", "trace.jsonl"),
-						"utf8",
-					)
+					const trace = readFileSync(join(root, "out", "trace.jsonl"), "utf8")
 						.trim()
 						.split("\n")
 						.filter(Boolean)
@@ -133,16 +130,9 @@ test("TC-NOTES-2", { timeout: 120000 }, async () => {
 				]);
 				try {
 					const result = await child.done;
-					assert.notEqual(
-						result.code,
-						0,
-						"malformed reply must not succeed",
-					);
+					assert.notEqual(result.code, 0, "malformed reply must not succeed");
 					assert.equal(existsSync(out), false, "no file on malformed reply");
-					assert.ok(
-						server.requests.length >= 1,
-						"model must have been called",
-					);
+					assert.ok(server.requests.length >= 1, "model must have been called");
 				} finally {
 					await child.stop();
 				}
@@ -179,11 +169,7 @@ test("TC-NOTES-3", { timeout: 120000 }, async () => {
 				]);
 				try {
 					const result = await child.done;
-					assert.notEqual(
-						result.code,
-						0,
-						"credential reply must not succeed",
-					);
+					assert.notEqual(result.code, 0, "credential reply must not succeed");
 					assert.equal(existsSync(out), false);
 					assert.ok(server.requests.length >= 1);
 					assert.ok(
@@ -329,9 +315,7 @@ test("TC-NOTES-6", { timeout: 240000 }, async () => {
 						2,
 					)}\n`;
 					writeFileSync(notesFile, fileBytes);
-					const fileSha = createHash("sha256")
-						.update(fileBytes)
-						.digest("hex");
+					const fileSha = createHash("sha256").update(fileBytes).digest("hex");
 					const child = startChild(
 						[
 							"--import",
@@ -380,10 +364,7 @@ test("TC-NOTES-6", { timeout: 240000 }, async () => {
 							sent.includes(customTest),
 							"prove request must carry the file's test notes",
 						);
-						const comment = readFileSync(
-							join(runDir, "comment.md"),
-							"utf8",
-						);
+						const comment = readFileSync(join(runDir, "comment.md"), "utf8");
 						assert.ok(
 							comment.includes("Notes: ember"),
 							"draft comment must state the notes source in one line",
@@ -402,11 +383,62 @@ test("TC-NOTES-7", { timeout: 120000 }, async () => {
 	// before any model call, for `run` and for `backlog`.
 	const badBodies = [
 		["missing", null],
-		["wrong-schema", { schema: "foley.other/1", app_notes: "x", test_notes: "y" }],
-		["short-notes", { schema: "foley.notes/1", app_notes: "x", test_notes: "y", model: "muse-ember-1.0", target_revision: "0000000000000000000000000000000000000001", files_read: [], cost_micro_usd: 0, generated_at: "2026-12-01T00:00:00.000Z" }],
-		["credential", { schema: "foley.notes/1", app_notes: `hint ${credential}`, test_notes: VALID_TEST, model: "muse-ember-1.0", target_revision: "0000000000000000000000000000000000000001", files_read: [], cost_micro_usd: 0, generated_at: "2026-12-01T00:00:00.000Z" }],
-		["home-path", { schema: "foley.notes/1", app_notes: `hint ${homePath}`, test_notes: VALID_TEST, model: "muse-ember-1.0", target_revision: "0000000000000000000000000000000000000001", files_read: [], cost_micro_usd: 0, generated_at: "2026-12-01T00:00:00.000Z" }],
-		["oversize", { schema: "foley.notes/1", app_notes: "x".repeat(4001), test_notes: VALID_TEST, model: "muse-ember-1.0", target_revision: "0000000000000000000000000000000000000001", files_read: [], cost_micro_usd: 0, generated_at: "2026-12-01T00:00:00.000Z" }],
+		[
+			"wrong-schema",
+			{ schema: "foley.other/1", app_notes: "x", test_notes: "y" },
+		],
+		[
+			"short-notes",
+			{
+				schema: "foley.notes/1",
+				app_notes: "x",
+				test_notes: "y",
+				model: "muse-ember-1.0",
+				target_revision: "0000000000000000000000000000000000000001",
+				files_read: [],
+				cost_micro_usd: 0,
+				generated_at: "2026-12-01T00:00:00.000Z",
+			},
+		],
+		[
+			"credential",
+			{
+				schema: "foley.notes/1",
+				app_notes: `hint ${credential}`,
+				test_notes: VALID_TEST,
+				model: "muse-ember-1.0",
+				target_revision: "0000000000000000000000000000000000000001",
+				files_read: [],
+				cost_micro_usd: 0,
+				generated_at: "2026-12-01T00:00:00.000Z",
+			},
+		],
+		[
+			"home-path",
+			{
+				schema: "foley.notes/1",
+				app_notes: `hint ${homePath}`,
+				test_notes: VALID_TEST,
+				model: "muse-ember-1.0",
+				target_revision: "0000000000000000000000000000000000000001",
+				files_read: [],
+				cost_micro_usd: 0,
+				generated_at: "2026-12-01T00:00:00.000Z",
+			},
+		],
+		[
+			"oversize",
+			{
+				schema: "foley.notes/1",
+				app_notes: "x".repeat(4001),
+				test_notes: VALID_TEST,
+				model: "muse-ember-1.0",
+				target_revision: "0000000000000000000000000000000000000001",
+				files_read: [],
+				cost_micro_usd: 0,
+				generated_at: "2026-12-01T00:00:00.000Z",
+			},
+		],
 	];
 	for (const [label, body] of badBodies) {
 		await temporary((root) =>
@@ -520,7 +552,10 @@ test("TC-NOTES-8", async () => {
 		"ember provenance must validate",
 	);
 	assert.equal(
-		validateRun({ ...base, notes: { source: "ember", model: "muse-ember-1.0" } }),
+		validateRun({
+			...base,
+			notes: { source: "ember", model: "muse-ember-1.0" },
+		}),
 		false,
 		"ember provenance without the file hash must not validate",
 	);
