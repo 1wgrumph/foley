@@ -5,11 +5,10 @@
 // `{"app_notes","test_notes"}`. The `foley.notes/1` file carries those
 // notes with model, target revision, files read, cost and timestamp.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { excerpt } from "./fix.mjs";
 import { Refusal } from "./run.mjs";
 import { insideRun } from "./run-schema.mjs";
 import { hasCredentialShape, reask } from "./text-safety.mjs";
@@ -18,7 +17,7 @@ export const NOTES_SCHEMA = "foley.notes/1";
 export const NOTES_MODEL = "muse-ember-1.0";
 export const MAX_NOTES_CHARS = 4000;
 const MIN_NOTES_CHARS = 20;
-const MAX_TOOL_CALLS = 8; // grep and read turns, as in src/fix.mjs
+const MAX_TOOL_CALLS = 20; // grep and read turns, still ledger-reserved
 const MAX_REMINDERS = 2; // tools_used reminders after the tool budget
 const GREP_HITS = 20;
 const FILE_BYTES = 512 * 1024; // a larger tracked file is never read
@@ -29,11 +28,19 @@ export const NOTES_CASE = "notes";
 
 const SYSTEM = [
 	"You describe a web application's checkout for automated bug reproduction.",
-	"app_notes must list the app's tools and keyboard shortcuts and the hints",
-	"the app shows on screen. test_notes must say how to render the app and",
-	"drive it in the target's test setup (imports, render call, helpers that",
-	"reach state through input only). You see the target's tracked files only;",
-	"never invent an issue, a title or a recording. To look at more code, reply",
+	"app_notes must list every tool or mode with its keyboard key or keys as",
+	"defined in source, every other shortcut with its key or keys, and the",
+	"on-screen hints with their exact text. test_notes must say how to render",
+	"the app and send keyboard and pointer input in the target's own test setup,",
+	"with the exact import paths for the render call and helpers. Labels without",
+	"keys and descriptions of where keys are shown are not acceptable; use grep",
+	"to find the definitions, for example by searching for the key-handling and",
+	"translation code you discover. Foley writes the test as plain JavaScript",
+	"with no JSX and no TypeScript at the target checkout root as",
+	"regression.test.mjs; Foley runs it offline with the target's own runner,",
+	"and state must be driven through input. You see the target's tracked files",
+	"only; never invent an issue, a title or a recording. To look at more code,",
+	"reply",
 	'{"grep":"<text>"} for the tracked lines that contain a fixed string, or',
 	'{"read":{"file":"<path>","line":<n>}} for the text around a line; you have',
 	`at most ${MAX_TOOL_CALLS} of these in total. When you have enough, reply`,
@@ -62,12 +69,42 @@ function validNotesText(text) {
 	);
 }
 
+// Whether the text names any key binding. A chord, a named key, a
+// function key, a quoted single-character key, or an explicit
+// "key H" / "press H" passes alone. A bare letter can be an article,
+// so prose needs two bare single-character keys to pass.
+export function hasKeyBindings(text) {
+	if (typeof text !== "string") return false;
+	if (
+		(
+			text.match(
+				/\b(?:Alt|Control|Ctrl|Cmd|Command|Meta|Shift)\s*\+\s*(?:[A-Za-z0-9]|\+|-|=|\/)/gi,
+			) ?? []
+		).length >= 1
+	)
+		return true;
+	if (
+		(
+			text.match(
+				/\b(?:Escape|Delete|Backspace|Enter|Tab|Space|Arrow(?:Up|Down|Left|Right))\b/g,
+			) ?? []
+		).length >= 1
+	)
+		return true;
+	if ((text.match(/\bF(?:1[0-2]|[1-9])\b/g) ?? []).length >= 1) return true;
+	if ((text.match(/['"][A-Za-z0-9]['"]/g) ?? []).length >= 1) return true;
+	if (/\b(?:key|press)\s+['"]?[A-Za-z0-9]['"]?\b/i.test(text)) return true;
+	return (text.match(/\b[A-Z0-9]\b/g) ?? []).length >= 2;
+}
+
 export function validateReply(output) {
 	if (!isRecord(output)) return "the reply was not one JSON object";
 	if (hasCredentialShape(JSON.stringify(output)))
 		return "the reply contains a string shaped like a credential";
 	if (!validNotesText(output.app_notes))
 		return "app_notes must be a bounded string with no credential shape or home path";
+	if (!hasKeyBindings(output.app_notes))
+		return "app_notes must name the keyboard keys as key bindings, not only tool names";
 	if (!validNotesText(output.test_notes))
 		return "test_notes must be a bounded string with no credential shape or home path";
 	return null;
@@ -89,9 +126,15 @@ export function validateNotesFile(doc) {
 	if (
 		!Array.isArray(doc.files_read) ||
 		doc.files_read.length > 200 ||
-		!doc.files_read.every(insideRun)
+		!doc.files_read.every(
+			(file) =>
+				typeof file === "string" &&
+				file.length <= 1024 &&
+				insideRun(file) &&
+				!hasCredentialShape(file),
+		)
 	)
-		return "files_read must be a list of tracked-file paths";
+		return "files_read must be a list of bounded, credential-safe tracked-file paths";
 	if (!isCount(doc.cost_micro_usd))
 		return "cost_micro_usd must be a non-negative integer";
 	if (
@@ -102,17 +145,27 @@ export function validateNotesFile(doc) {
 	return null;
 }
 
+// The document holds two bounded notes plus small metadata; a larger file
+// is refused before it is read.
+const MAX_NOTES_BYTES = 64 * 1024;
+
 /**
- * Loads a `foley.notes/1` file for `--notes`. A missing, wrong-schema or
- * malformed file is a typed refusal before any model call; the refusal never
- * quotes a rejected value. The returned `file_sha256` is taken over the
- * exact file bytes.
+ * Loads a `foley.notes/1` file for `--notes`. A missing, oversized,
+ * wrong-schema or malformed file is a typed refusal before any model call;
+ * the refusal never quotes a rejected value. The returned `file_sha256` is
+ * taken over the exact file bytes.
  */
 export async function loadNotesFile(path) {
 	let bytes;
 	try {
+		const info = await stat(path);
+		if (!info.isFile() || info.size > MAX_NOTES_BYTES)
+			throw new Refusal("notes_invalid", "--notes file is too large");
 		bytes = await readFile(path);
-	} catch {
+		if (bytes.length > MAX_NOTES_BYTES)
+			throw new Refusal("notes_invalid", "--notes file is too large");
+	} catch (error) {
+		if (error instanceof Refusal) throw error;
 		throw new Refusal("notes_invalid", "--notes file does not exist");
 	}
 	let doc;
@@ -168,6 +221,39 @@ const confined = (root, file) => {
 		return false;
 	}
 };
+
+const NOTES_REACH = 120; // lines above and below an anchor, at most
+const NOTES_CHARS = 12000; // bounded excerpt, larger than the fix loop's
+
+// The code around one line, like the fix loop's excerpt but larger and
+// still bounded: up through two enclosing blocks and down to the line
+// that closes the outer one.
+function notesExcerpt(lines, line) {
+	const at = Math.min(Math.max(line, 1), lines.length) - 1;
+	const indent = (s) => /^\s*/.exec(s)[0].length;
+	const blank = (s) => s.trim() === "";
+	let start = at;
+	let level = indent(lines[at] ?? "");
+	for (let i = at - 1, found = 0; i >= 0 && at - i <= NOTES_REACH; i--)
+		if (!blank(lines[i]) && indent(lines[i]) < level) {
+			start = i;
+			level = indent(lines[i]);
+			if (++found === 2) break;
+		}
+	let end = at;
+	for (let i = at + 1; i < lines.length && i - at <= NOTES_REACH; i++) {
+		end = i;
+		if (!blank(lines[i]) && indent(lines[i]) <= level) break;
+	}
+	let from = start;
+	let body = lines.slice(start, end + 1);
+	while (body.join("\n").length > NOTES_CHARS && body.length > 1)
+		if (at - from > from + body.length - 1 - at) {
+			body = body.slice(1);
+			from++;
+		} else body = body.slice(0, -1);
+	return { from: from + 1, text: body.join("\n") };
+}
 
 const readLines = (root, file) =>
 	readFileSync(join(root, file), "utf8").split("\n");
@@ -232,7 +318,9 @@ function runTool(output, root, tracked) {
 		return { error: "file must be a tracked file inside the target" };
 	if (!Number.isSafeInteger(line) || line < 1)
 		return { error: "read.line must be a positive integer" };
-	const result = { read: { file, ...excerpt(readLines(root, file), line) } };
+	const result = {
+		read: { file, ...notesExcerpt(readLines(root, file), line) },
+	};
 	return hasCredentialShape(JSON.stringify(result))
 		? { error: "the read result has a credential shape" }
 		: result;
@@ -274,8 +362,37 @@ export async function generateNotes({
 }) {
 	const root = realpathSync(targetDir);
 	const targetRevision = headOf(root);
+	// The recorded revision names the committed source, so the checkout
+	// must be clean: modified tracked files would otherwise be inspected
+	// while HEAD is recorded as their origin.
+	if (
+		git(
+			root,
+			"-c",
+			"core.fsmonitor=false",
+			"status",
+			"--porcelain",
+			"--untracked-files=no",
+		) !== ""
+	)
+		throw new Refusal(
+			"target_not_pinned",
+			"--target has tracked changes or is not a clean checkout",
+		);
 	const tracked = trackedFiles(root);
+	// One case id per generation: its own calls settle under it, so the
+	// reported cost is this generation's spend even when generations run
+	// concurrently. The governor's total cap stays shared via the ledger.
+	const generationCase = `${caseId}-${randomUUID()}`;
 	const before = (await traceEvents()).length;
+	const spentOf = (all) =>
+		all
+			.slice(before)
+			.filter((e) => e.caseId === generationCase)
+			.reduce(
+				(sum, e) => sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
+				0,
+			);
 	const filesRead = new Set();
 	const messages = [
 		{ role: "system", content: SYSTEM },
@@ -289,16 +406,26 @@ export async function generateNotes({
 			messages,
 			max_output_tokens: OUTPUT_TOKENS,
 			reasoning_effort: REASONING,
-			caseId,
+			caseId: generationCase,
 			caseBudget,
 			stage: "notes",
 		});
 	let tools = 0;
 	let reminders = 0;
 	let reasked = false;
+	let sent = 0;
 	for (;;) {
 		const reply = await call();
+		// A budget refusal is not a request; the caller's diagnosis needs
+		// to know how many requests were sent and what they spent.
+		if (reply?.status === "budget_refused")
+			return {
+				status: "budget_refused",
+				requests: sent,
+				costMicroUsd: spentOf(await traceEvents()),
+			};
 		if (reply?.status !== "ok") return { status: String(reply?.status) };
+		sent++;
 		const output = reply.output;
 		if (toolCall(output)) {
 			if (tools < MAX_TOOL_CALLS) {
@@ -336,27 +463,20 @@ export async function generateNotes({
 		}
 		const reason = validateReply(output);
 		if (!reason) {
-			const all = await traceEvents();
-			const spent = all
-				.slice(before)
-				.filter((e) => e.caseId === caseId)
-				.reduce(
-					(sum, e) => sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
-					0,
-				);
-			return {
-				status: "ok",
-				doc: {
-					schema: NOTES_SCHEMA,
-					app_notes: output.app_notes,
-					test_notes: output.test_notes,
-					model: NOTES_MODEL,
-					target_revision: targetRevision,
-					files_read: [...filesRead].sort(),
-					cost_micro_usd: spent,
-					generated_at: new Date().toISOString(),
-				},
+			const doc = {
+				schema: NOTES_SCHEMA,
+				app_notes: output.app_notes,
+				test_notes: output.test_notes,
+				model: NOTES_MODEL,
+				target_revision: targetRevision,
+				files_read: [...filesRead].sort(),
+				cost_micro_usd: spentOf(await traceEvents()),
+				generated_at: new Date().toISOString(),
 			};
+			// The assembled document is validated as a whole before it is
+			// returned, like a file this code will later load.
+			if (validateNotesFile(doc)) return { status: "malformed_output" };
+			return { status: "ok", doc };
 		}
 		if (!reasked) {
 			reasked = true;

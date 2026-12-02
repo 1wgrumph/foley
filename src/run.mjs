@@ -488,6 +488,10 @@ function emptyRun(o) {
 		case_cost_micro_usd: 0,
 		case_budget_micro_usd: o.caseBudget,
 		...(o.pair && { pair: o.pair }),
+		// The issue title the run started from, when one was given; the
+		// draft pull request takes its `Fix:` title from here.
+		...(typeof o.reportTitle === "string" &&
+			o.reportTitle !== "" && { title: o.reportTitle }),
 		notes: o.notes ?? { source: "manifest" },
 		error: null,
 		stages: {},

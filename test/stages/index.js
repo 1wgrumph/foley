@@ -8,4 +8,5 @@ import "./report/index.js";
 import "./backlog/index.js";
 import "./score/index.js";
 import "./schema/index.js";
+import "./draft-pr/index.js";
 import "./notes/index.js";
