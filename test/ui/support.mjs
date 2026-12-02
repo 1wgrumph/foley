@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { requiredArtifacts } from "../../src/run-schema.mjs";
 import {
 	anchor,
 	archive,
@@ -12,7 +13,6 @@ import {
 	sha256,
 	writeJson,
 } from "../stages/support.mjs";
-import { requiredArtifacts } from "../../src/run-schema.mjs";
 
 export const pixel =
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=";

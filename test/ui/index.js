@@ -381,7 +381,6 @@ function fixedRun(runDir, fix = {}) {
 			...fix,
 		},
 	});
-	sealRunFolder(runDir);
 	return document;
 }
 

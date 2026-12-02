@@ -5,9 +5,9 @@
 // `{"app_notes","test_notes"}`. The `foley.notes/1` file carries those
 // notes with model, target revision, files read, cost and timestamp.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { excerpt } from "./fix.mjs";
 import { Refusal } from "./run.mjs";
@@ -89,9 +89,15 @@ export function validateNotesFile(doc) {
 	if (
 		!Array.isArray(doc.files_read) ||
 		doc.files_read.length > 200 ||
-		!doc.files_read.every(insideRun)
+		!doc.files_read.every(
+			(file) =>
+				typeof file === "string" &&
+				file.length <= 1024 &&
+				insideRun(file) &&
+				!hasCredentialShape(file),
+		)
 	)
-		return "files_read must be a list of tracked-file paths";
+		return "files_read must be a list of bounded, credential-safe tracked-file paths";
 	if (!isCount(doc.cost_micro_usd))
 		return "cost_micro_usd must be a non-negative integer";
 	if (
@@ -102,17 +108,27 @@ export function validateNotesFile(doc) {
 	return null;
 }
 
+// The document holds two bounded notes plus small metadata; a larger file
+// is refused before it is read.
+const MAX_NOTES_BYTES = 64 * 1024;
+
 /**
- * Loads a `foley.notes/1` file for `--notes`. A missing, wrong-schema or
- * malformed file is a typed refusal before any model call; the refusal never
- * quotes a rejected value. The returned `file_sha256` is taken over the
- * exact file bytes.
+ * Loads a `foley.notes/1` file for `--notes`. A missing, oversized,
+ * wrong-schema or malformed file is a typed refusal before any model call;
+ * the refusal never quotes a rejected value. The returned `file_sha256` is
+ * taken over the exact file bytes.
  */
 export async function loadNotesFile(path) {
 	let bytes;
 	try {
+		const info = await stat(path);
+		if (!info.isFile() || info.size > MAX_NOTES_BYTES)
+			throw new Refusal("notes_invalid", "--notes file is too large");
 		bytes = await readFile(path);
-	} catch {
+		if (bytes.length > MAX_NOTES_BYTES)
+			throw new Refusal("notes_invalid", "--notes file is too large");
+	} catch (error) {
+		if (error instanceof Refusal) throw error;
 		throw new Refusal("notes_invalid", "--notes file does not exist");
 	}
 	let doc;
@@ -274,8 +290,37 @@ export async function generateNotes({
 }) {
 	const root = realpathSync(targetDir);
 	const targetRevision = headOf(root);
+	// The recorded revision names the committed source, so the checkout
+	// must be clean: modified tracked files would otherwise be inspected
+	// while HEAD is recorded as their origin.
+	if (
+		git(
+			root,
+			"-c",
+			"core.fsmonitor=false",
+			"status",
+			"--porcelain",
+			"--untracked-files=no",
+		) !== ""
+	)
+		throw new Refusal(
+			"target_not_pinned",
+			"--target has tracked changes or is not a clean checkout",
+		);
 	const tracked = trackedFiles(root);
+	// One case id per generation: its own calls settle under it, so the
+	// reported cost is this generation's spend even when generations run
+	// concurrently. The governor's total cap stays shared via the ledger.
+	const generationCase = `${caseId}-${randomUUID()}`;
 	const before = (await traceEvents()).length;
+	const spentOf = (all) =>
+		all
+			.slice(before)
+			.filter((e) => e.caseId === generationCase)
+			.reduce(
+				(sum, e) => sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
+				0,
+			);
 	const filesRead = new Set();
 	const messages = [
 		{ role: "system", content: SYSTEM },
@@ -289,16 +334,26 @@ export async function generateNotes({
 			messages,
 			max_output_tokens: OUTPUT_TOKENS,
 			reasoning_effort: REASONING,
-			caseId,
+			caseId: generationCase,
 			caseBudget,
 			stage: "notes",
 		});
 	let tools = 0;
 	let reminders = 0;
 	let reasked = false;
+	let sent = 0;
 	for (;;) {
 		const reply = await call();
+		// A budget refusal is not a request; the caller's diagnosis needs
+		// to know how many requests were sent and what they spent.
+		if (reply?.status === "budget_refused")
+			return {
+				status: "budget_refused",
+				requests: sent,
+				costMicroUsd: spentOf(await traceEvents()),
+			};
 		if (reply?.status !== "ok") return { status: String(reply?.status) };
+		sent++;
 		const output = reply.output;
 		if (toolCall(output)) {
 			if (tools < MAX_TOOL_CALLS) {
@@ -336,27 +391,20 @@ export async function generateNotes({
 		}
 		const reason = validateReply(output);
 		if (!reason) {
-			const all = await traceEvents();
-			const spent = all
-				.slice(before)
-				.filter((e) => e.caseId === caseId)
-				.reduce(
-					(sum, e) => sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
-					0,
-				);
-			return {
-				status: "ok",
-				doc: {
-					schema: NOTES_SCHEMA,
-					app_notes: output.app_notes,
-					test_notes: output.test_notes,
-					model: NOTES_MODEL,
-					target_revision: targetRevision,
-					files_read: [...filesRead].sort(),
-					cost_micro_usd: spent,
-					generated_at: new Date().toISOString(),
-				},
+			const doc = {
+				schema: NOTES_SCHEMA,
+				app_notes: output.app_notes,
+				test_notes: output.test_notes,
+				model: NOTES_MODEL,
+				target_revision: targetRevision,
+				files_read: [...filesRead].sort(),
+				cost_micro_usd: spentOf(await traceEvents()),
+				generated_at: new Date().toISOString(),
 			};
+			// The assembled document is validated as a whole before it is
+			// returned, like a file this code will later load.
+			if (validateNotesFile(doc)) return { status: "malformed_output" };
+			return { status: "ok", doc };
 		}
 		if (!reasked) {
 			reasked = true;

@@ -389,7 +389,10 @@ test("TC-DRAFT-4", { timeout: 60000 }, async () => {
 		verifiedFolder(runDir, { open: true });
 		const patchPath = join(runDir, "fix", "patch.diff");
 		const patch = readFileSync(patchPath, "utf8");
-		writeFileSync(patchPath, patch.replace('return "Archived";', 'return "Archived!";'));
+		writeFileSync(
+			patchPath,
+			patch.replace('return "Archived";', 'return "Archived!";'),
+		);
 		await assert.rejects(() => draftPr(runDir), refuses);
 		assert.equal(existsSync(join(runDir, "upstream")), false);
 		const child = foley(["draft-pr", "run"], root);

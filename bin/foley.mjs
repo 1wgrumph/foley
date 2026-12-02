@@ -2,6 +2,7 @@
 // Foley command line (DES-FOL-R13, R14, R15). Exit codes: 0 success or verified
 // proof; 1 finished without a verified proof, or backlog interrupted; 2 refused
 // (bad argument or missing prerequisite, before any model call); 3 error.
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import {
@@ -11,6 +12,7 @@ import {
 	join,
 	relative,
 	resolve,
+	sep,
 } from "node:path";
 import { parseArgs } from "node:util";
 import { backlog } from "../src/backlog.mjs";
@@ -44,6 +46,7 @@ import {
 } from "../src/run.mjs";
 import { writeSpendSummary } from "../src/run-schema.mjs";
 import { targetProfile } from "../src/target-profile.mjs";
+import { renderReplay } from "../ui/render.mjs";
 
 const HELP = `usage: foley <command> [options]
 
@@ -119,6 +122,9 @@ function withNotes(o, notes) {
 			source: "ember",
 			file_sha256: notes.fileSha256,
 			model: notes.model,
+			// The notes' own revision, which may differ from the run's when
+			// the notes were generated at the bug revision of a pair.
+			target_revision: notes.doc.target_revision,
 		};
 	} else o.notes = { source: "manifest" };
 	return o;
@@ -468,7 +474,12 @@ async function draftPrCommand([runDir, ...extra]) {
 		throw new Refusal("bad_argument", "draft-pr takes one run folder");
 	const dir = insideCwd(runDir, "<runDir>");
 	const result = await draftPr(dir);
-	console.log(`draft pull request written to ${result.path}`);
+	// The static page the run left is core-proof inventory; the
+	// draft-enabled copy is rendered beside it, never over it.
+	await renderReplay(dir, "replay-draft.html");
+	console.log(
+		`draft pull request written to ${result.path} (with draft-enabled replay at replay-draft.html)`,
+	);
 	return 0;
 }
 
@@ -508,19 +519,37 @@ async function notesCmd(extra, v) {
 	});
 	if (result.status === "ok") {
 		await mkdir(dirname(out), { recursive: true });
-		const tmp = `${out}.${process.pid}.tmp`;
-		await writeFile(tmp, `${JSON.stringify(result.doc, null, 2)}\n`);
+		// Re-resolve the parent: a symlink component swapped in since
+		// --out was checked must not carry the write outside the tree.
+		const cwd = realpathSync(process.cwd());
+		const parent = realpathSync(dirname(out));
+		if (parent !== cwd && !parent.startsWith(cwd + sep))
+			throw new Refusal(
+				"outside_working_tree",
+				"--out is outside the working directory",
+			);
+		const tmp = join(dirname(out), `.foley-notes-${randomUUID()}.tmp`);
+		await writeFile(tmp, `${JSON.stringify(result.doc, null, 2)}\n`, {
+			flag: "wx",
+		});
 		await rename(tmp, out);
 		console.log(
 			`notes written to ${out} (${result.doc.cost_micro_usd} micro-USD, ${result.doc.files_read.length} files read)`,
 		);
 		return 0;
 	}
-	if (result.status === "budget_refused")
+	if (result.status === "budget_refused") {
+		const requests = result.requests ?? 0;
+		if (requests === 0)
+			throw new Refusal(
+				"budget_refused",
+				"notes case budget refused before any request was sent",
+			);
 		throw new Refusal(
 			"budget_refused",
-			"notes case budget refused before any request was sent",
+			`notes case budget exhausted after ${requests} request${requests === 1 ? "" : "s"} (${result.costMicroUsd ?? 0} micro-USD spent)`,
 		);
+	}
 	throw new Error(`notes failed: ${result.status}`);
 }
 

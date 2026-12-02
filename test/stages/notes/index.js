@@ -800,16 +800,10 @@ test("TC-NOTES-12", { timeout: 240000 }, async () => {
 				];
 				const childA = notesChild(root, env, args(outA));
 				const childB = notesChild(root, env, args(outB));
-				const [resA, resB] = await Promise.all([
-					childA.done,
-					childB.done,
-				]);
+				const [resA, resB] = await Promise.all([childA.done, childB.done]);
 				assert.equal(resA.code, 0, resA.stderr);
 				assert.equal(resB.code, 0, resB.stderr);
-				const trace = readFileSync(
-					join(root, "out", "trace.jsonl"),
-					"utf8",
-				)
+				const trace = readFileSync(join(root, "out", "trace.jsonl"), "utf8")
 					.trim()
 					.split("\n")
 					.filter(Boolean)
@@ -824,10 +818,14 @@ test("TC-NOTES-12", { timeout: 240000 }, async () => {
 					notesEvents
 						.filter((e) => e.caseId === id)
 						.reduce(
-							(sum, e) => sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
+							(sum, e) =>
+								sum + (e.cost_micro_usd ?? 0) + (e.booked_micro_usd ?? 0),
 							0,
 						);
-				const costs = [readJson(outA).cost_micro_usd, readJson(outB).cost_micro_usd];
+				const costs = [
+					readJson(outA).cost_micro_usd,
+					readJson(outB).cost_micro_usd,
+				];
 				const sums = caseIds.map(costOf);
 				assert.deepEqual(
 					[...costs].sort((a, b) => a - b),
@@ -875,8 +873,7 @@ test("TC-NOTES-13", { timeout: 240000 }, async () => {
 			// The reservation bound: bytes plus the output ceiling, at the
 			// published prices (micro-dollars).
 			budget = Math.ceil(
-				(Buffer.byteLength(priced) * 100 +
-					first.max_completion_tokens * 500) /
+				(Buffer.byteLength(priced) * 100 + first.max_completion_tokens * 500) /
 					1000,
 			);
 			assert.ok(budget > 0 && budget <= 400_000);
@@ -928,7 +925,9 @@ test("TC-NOTES-14", async () => {
 		generate >= 0,
 		"a notes generation step (no --dry-run) must write target-notes.json",
 	);
-	const use = lines.findIndex((line) => line.includes("--notes target-notes.json"));
+	const use = lines.findIndex((line) =>
+		line.includes("--notes target-notes.json"),
+	);
 	assert.ok(use > generate, "generation must precede the --notes run");
 	assert.ok(
 		lines[generate].includes("--target out/pairs/9852/bug"),

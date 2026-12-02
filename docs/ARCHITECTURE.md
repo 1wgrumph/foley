@@ -18,10 +18,10 @@ implements it. Paths are relative to the repository root.
 | `src/predicate.mjs` | Checks a typed predicate against the live page: `visible_text`, `element_count`, `console_error`, `canvas_state` |
 | `src/prove.mjs` | Regression-test loop. Runs each candidate through `tools/isolate.sh` on the bug build and the fixed build |
 | `src/fix.mjs` | Fix and retake. Asks Ember for a source patch after a kept test, checks each edit, runs the kept test and nearby target tests with the patch in the sandbox, builds the patched page and replays the reproducing steps on it with video |
-| `src/notes.mjs` | Ember-generated target notes for `foley notes`: bounded grep/read tool loop over the checkout's tracked files, `foley.notes/1` validation, and `--notes` file loading |
+| `src/notes.mjs` | Ember-generated target notes for `foley notes`: bounded grep/read tool loop over the checkout's clean tracked files, `foley.notes/1` validation, and `--notes` file loading |
 | `tools/isolate.sh` | Sandbox for model-written tests, patched source and the patched page build (`vite-build`) |
 | `src/report.mjs` | Draft issue comment, `comment.md` |
-| `src/draft-pr.mjs` | Draft pull request for a verified run (`draft-pr`): `upstream/PULL_REQUEST.md` and `upstream/changes.patch`. No network; refuses unless the run is valid and `fix.status` is `patch_verified` |
+| `src/draft-pr.mjs` | Draft pull request for a verified run (`draft-pr`): `upstream/PULL_REQUEST.md` and `upstream/changes.patch`. No network; refuses unless the run is valid, `fix.status` is `patch_verified` and the core-proof check vouches for its digests and accepted-patch evidence |
 | `src/backlog.mjs` | Runs a dated census one issue at a time and resumes after interruption |
 | `src/eval.mjs`, `src/score.mjs` | Held-out evaluation and its scores |
 | `src/run-schema.mjs` | Schemas for steps and run documents, the spend summary and the core-proof check |
@@ -73,10 +73,12 @@ Text version:
 4. After report, `src/run.mjs` writes the final run document, the static
    replay page, the artifact trace and the core-proof record. It writes
    `completion.json` last, and only after `checkCoreProof` passes. A run
-   records its notes provenance (`manifest` or `ember` with file hash and
-   model) in `run.json`; `--notes FILE` replaces the manifest's `app_notes`
-   and `test_notes` for that run and refuses before any model call when the
-   file is missing, not `foley.notes/1`, or malformed.
+   records its notes provenance (`manifest` or `ember` with file hash, model
+   and the notes' own `target_revision`) in `run.json`; `--notes FILE`
+   replaces the manifest's `app_notes` and `test_notes` for that run and
+   refuses before any model call when the file is missing, oversized, not
+   `foley.notes/1`, or malformed. `foley notes` refuses a dirty checkout,
+   since the recorded revision must name the inspected committed source.
 
 ## The run folder
 
@@ -103,8 +105,9 @@ demo writes the same files to `out/demo-offline/out/runs/1/`.
 | `comment.md` | `src/report.mjs` | Draft comment: steps, anchors, test, patch, verdict, cost |
 | `upstream/PULL_REQUEST.md` | `src/draft-pr.mjs` via `foley draft-pr` | Ready-to-post PR draft: `Fix:` title, `Fixes` issue URL, change summary, changed files, regression test, the checks Foley ran, the retake rejection count, disclosure, and the no-fixed-build-control note for open issues |
 | `upstream/changes.patch` | `src/draft-pr.mjs` via `foley draft-pr` | One `git apply` diff at the run's target revision: Ember's source change plus the kept test file |
-| `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost, and its notes provenance (`manifest` or `ember` with file hash and model). `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |
+| `run.json` | `src/run.mjs` | `foley.run/1`: the whole run, including each of its own model calls with stage, round, tokens and cost, and its notes provenance (`manifest` or `ember` with file hash, model and the notes' own `target_revision`). `cost_micro_usd` is this run's cost; `case_cost_micro_usd` is what the issue's case has spent over every run, which is what the case budget limits |
 | `replay.html` | `src/run.mjs`, `ui/render.mjs` | Self-contained replay page |
+| `replay-draft.html` | `ui/render.mjs` via `foley draft-pr` | The same page re-rendered with the draft section included. Core-proof inventory, so it is written beside `replay.html` and never over it |
 | `artifact-trace.jsonl` | `src/run.mjs` | SHA-256 of each artifact |
 | `core-proof.json` | `src/run.mjs` | `foley.core-proof/1`: stage results, rerun result, artifact digests |
 | `completion.json` | `src/run.mjs` | Written last; marks the run complete |

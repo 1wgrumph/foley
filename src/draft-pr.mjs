@@ -5,10 +5,11 @@
 // applicable with `git apply` at the run's target revision, containing
 // Ember's source change and the kept test file. No network is used and
 // nothing is posted; the draft is only written for a person to review.
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { Refusal } from "./run.mjs";
-import { insideRun, validateRun } from "./run-schema.mjs";
+import { checkCoreProof, insideRun, validateRun } from "./run-schema.mjs";
 import { hasCredentialShape } from "./text-safety.mjs";
 
 const DISCLOSURE =
@@ -89,7 +90,7 @@ async function readOptionalJson(root, name) {
 	}
 }
 
-async function manifestTitle(relative, issue) {
+async function manifestTitle(relative, issue, issueUrl) {
 	try {
 		const doc = JSON.parse(
 			await readFile(new URL(relative, import.meta.url), "utf8"),
@@ -99,7 +100,11 @@ async function manifestTitle(relative, issue) {
 			(row) =>
 				row?.issue === issue &&
 				typeof row.title === "string" &&
-				row.title.trim() !== "",
+				row.title.trim() !== "" &&
+				// A row whose recorded URL differs is a different repository's
+				// issue with a colliding number; only a row bound to the
+				// run's own issue URL (or to no URL at all) may lend its title.
+				(typeof row?.url !== "string" || row.url === issueUrl),
 		);
 		return hit ? oneLine(hit.title) : undefined;
 	} catch {
@@ -108,7 +113,8 @@ async function manifestTitle(relative, issue) {
 }
 
 // The issue title, from the run itself when it carries one, otherwise from
-// the local census or pair manifest by issue number; never from the network.
+// the local census or pair manifest bound to the run's issue URL; never
+// from the network.
 async function issueTitle(run) {
 	const direct = [run.title, run.issue_title, run.reportTitle].find(
 		(value) => typeof value === "string" && value.trim() !== "",
@@ -117,9 +123,14 @@ async function issueTitle(run) {
 	const census = await manifestTitle(
 		"../fixtures/census/census.json",
 		run.issue,
+		run.issue_url,
 	);
 	if (census) return census;
-	const pair = await manifestTitle("../fixtures/pairs/pairs.json", run.issue);
+	const pair = await manifestTitle(
+		"../fixtures/pairs/pairs.json",
+		run.issue,
+		run.issue_url,
+	);
 	if (pair) return pair;
 	return `Issue #${run.issue}`;
 }
@@ -160,36 +171,66 @@ function checkItems(run, proof, fixRecord) {
 	const items = [];
 	const bugExit = proof?.rerun_without_ember?.bug?.exitCode;
 	items.push(
-		bugExit === undefined
-			? "The test failed on the bug build."
-			: `The test failed on the bug build (bug-build exit ${bugExit}).`,
+		Number.isSafeInteger(bugExit)
+			? bugExit !== 0
+				? `The test failed on the bug build (bug-build exit ${bugExit}).`
+				: "The test passed on the bug build."
+			: "The bug-build result was not recorded.",
 	);
 	const last = lastPatchRound(fixRecord);
 	const kept = last?.kept_test;
-	items.push(
-		kept?.length
-			? `It passed twice on the patched build (${kept.length} patched-build test runs passed).`
-			: "It passed twice on the patched build.",
-	);
-	const nearby = last?.nearby?.files;
-	items.push(
-		Array.isArray(nearby) && nearby.length
-			? `The nearby tests passed (${nearby.length} ${nearby.length === 1 ? "file" : "files"}).`
-			: "The nearby tests passed (no nearby tests were found).",
-	);
+	if (!Array.isArray(kept) || kept.length === 0) {
+		items.push("The kept-test results were not recorded.");
+	} else {
+		const passed = kept.filter((row) => row?.exitCode === 0).length;
+		items.push(
+			passed === kept.length
+				? `It passed twice on the patched build (${kept.length} patched-build test runs passed).`
+				: `It did not pass on the patched build (${passed} of ${kept.length} runs passed).`,
+		);
+	}
+	const nearby = last?.nearby;
+	if (nearby === undefined || nearby === null) {
+		items.push("The nearby-test results were not recorded.");
+	} else {
+		const passing = Array.isArray(nearby.files) ? nearby.files : [];
+		const excluded = Array.isArray(nearby.failing_on_bug_build)
+			? nearby.failing_on_bug_build
+			: [];
+		const parts = [];
+		if (passing.length)
+			parts.push(
+				nearby.exitCode === 0
+					? `The nearby tests passed (${passing.length} ${passing.length === 1 ? "file" : "files"}).`
+					: `The nearby tests did not pass (${passing.length} ${passing.length === 1 ? "file" : "files"}, exit ${nearby.exitCode}).`,
+			);
+		if (excluded.length)
+			parts.push(
+				`${excluded.length} nearby ${excluded.length === 1 ? "test" : "tests"} ${excluded.length === 1 ? "was" : "were"} excluded because ${excluded.length === 1 ? "it" : "they"} already failed on the bug build.`,
+			);
+		items.push(parts.length ? parts.join(" ") : "No nearby tests were found.");
+	}
 	const expected = run.predicate?.expected;
 	const value = last?.retake?.predicate_value;
+	const retakeGone = last?.retake?.status === "failure_gone";
 	if (expected !== undefined) {
-		const shown =
-			value !== undefined &&
-			(JSON.stringify(value) !== JSON.stringify(expected) || value !== expected)
-				? `The retake replayed the reporter's steps on the patched build and the page check read ${code(JSON.stringify(value))}; the expected value was ${code(JSON.stringify(expected))}.`
-				: `The retake replayed the reporter's steps on the patched build and the page check read ${code(JSON.stringify(value ?? expected))}, the expected value.`;
-		items.push(shown);
-	} else {
+		if (!retakeGone) {
+			items.push("The retake result was not recorded.");
+		} else {
+			const shown =
+				value !== undefined &&
+				(JSON.stringify(value) !== JSON.stringify(expected) ||
+					value !== expected)
+					? `The retake replayed the reporter's steps on the patched build and the page check read ${code(JSON.stringify(value))}; the expected value was ${code(JSON.stringify(expected))}.`
+					: `The retake replayed the reporter's steps on the patched build and the page check read ${code(JSON.stringify(value ?? expected))}, the expected value.`;
+			items.push(shown);
+		}
+	} else if (retakeGone) {
 		items.push(
 			"The retake replayed the reporter's steps on the patched build and the failure was gone.",
 		);
+	} else {
+		items.push("The retake result was not recorded.");
 	}
 	const rejected = rejectedCount(run, fixRecord);
 	items.push(
@@ -263,15 +304,19 @@ function combinedPatch(patchDiff, testPath, testText) {
 	return `${head}${testDiff(testPath, testText)}`;
 }
 
-async function writeAtomic(path, text) {
-	await writeFile(`${path}.tmp`, text);
-	await rename(`${path}.tmp`, path);
+// One file, written through a uniquely named temporary that is created
+// exclusively, so a planted temporary symlink can never be followed.
+async function writeAtomic(dir, name, text) {
+	const tmp = join(dir, `.${name}-${randomUUID()}.tmp`);
+	await writeFile(tmp, text, { flag: "wx" });
+	await rename(tmp, join(dir, name));
 }
 
 // The draft for one verified run folder. Refuses with a typed refusal,
-// writing nothing, unless run.json is valid and fix.status is
-// patch_verified, or the outputs carry a credential shape or a
-// home-directory path.
+// writing nothing, unless run.json is valid, fix.status is
+// patch_verified, the run's core-proof check answers ok or not_verified
+// (all artifact digests intact with accepted-patch evidence), and the
+// outputs carry no credential shape or home-directory path.
 export async function draftPr(runDir) {
 	const root = await rootOf(runDir);
 	let run;
@@ -311,10 +356,26 @@ export async function draftPr(runDir) {
 		throw new Refusal("credential_shape", "draft contains a credential shape");
 	if (hasHomePath(markdown) || hasHomePath(patch))
 		throw new Refusal("home_path", "draft contains a home-directory path");
+	// The patch and kept test are drafted as verified; check the proof
+	// before that claim stands. `not_verified` still carries intact
+	// digests and accepted-patch evidence (open issues have no fixed-build
+	// semantics); any other answer refuses, writing nothing.
+	const proofCheck = await checkCoreProof(root);
+	if (proofCheck.status !== "ok" && proofCheck.status !== "not_verified")
+		throw new Refusal(
+			"invalid_run",
+			`run proof check failed: ${proofCheck.status}`,
+		);
 	const upstream = join(root, "upstream");
 	await mkdir(upstream, { recursive: true });
-	await writeAtomic(join(upstream, "PULL_REQUEST.md"), markdown);
-	await writeAtomic(join(upstream, "changes.patch"), patch);
+	const realUpstream = await realpath(upstream);
+	if (realUpstream !== root && !realUpstream.startsWith(root + sep))
+		throw new Refusal(
+			"outside_working_tree",
+			"draft output is outside the run folder",
+		);
+	await writeAtomic(upstream, "PULL_REQUEST.md", markdown);
+	await writeAtomic(upstream, "changes.patch", patch);
 	return {
 		status: "ok",
 		path: "upstream/PULL_REQUEST.md",

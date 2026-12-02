@@ -343,16 +343,21 @@ export async function replayPage(data, live = false) {
 		.replace("@@DATA@@", () => json);
 }
 
-export async function renderReplay(runDir) {
+// Renders the snapshot to a run-folder page. `replay.html` is core-proof
+// inventory, so a draft-enabled copy is rendered under another name beside
+// it; the original page is never overwritten.
+export async function renderReplay(runDir, name = "replay.html") {
+	if (!insideRun(name)) throw new Error("Invalid replay page name");
 	const root = await realpath(runDir);
 	const page = await replayPage(await snapshot(root, true));
 	const temp = join(root, `.replay-${randomUUID()}.tmp`);
 	try {
 		await writeFile(temp, page, { flag: "wx" });
-		await rename(temp, join(root, "replay.html"));
+		await rename(temp, join(root, name));
 	} finally {
 		await unlink(temp).catch((error) => {
 			if (error.code !== "ENOENT") throw error;
 		});
 	}
+	return name;
 }
