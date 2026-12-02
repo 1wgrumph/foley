@@ -1,0 +1,54 @@
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index 354fb4c..cab7140 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -5331,6 +5331,10 @@ class App extends React.Component<AppProps, AppState> {
+       ) {
+         const shape = findShapeByKey(event.key, this, event.shiftKey);
+ 
++        if (event.repeat) {
++          return;
++        }
++
+         if (this.state.viewModeEnabled && !oneOf(shape, ["laser", "hand"])) {
+           return;
+         }
+@@ -5376,7 +5380,7 @@ class App extends React.Component<AppProps, AppState> {
+               type: this.state.preferredSelectionTool.type,
+             });
+           } else {
+-            this.setActiveTool({ type: shape }, { toggle: true });
++            this.setActiveTool({ type: shape }, { toggle: shape !== "hand" });
+           }
+ 
+           event.stopPropagation();
+diff --git a/regression.test.mjs b/regression.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/regression.test.mjs
+@@ -0,0 +1,24 @@
++import React from "react";
++import { Excalidraw } from "@excalidraw/excalidraw";
++import { render, act } from "./packages/excalidraw/tests/test-utils";
++import { Keyboard, UI } from "./packages/excalidraw/tests/helpers/ui";
++
++test("hand_tool_survives_h_key_repeat", async () => {
++  await render(React.createElement(Excalidraw, { handleKeyboardGlobally: true }));
++  UI.clickTool("diamond");
++  expect(window.h.state.activeTool.type).toBe("diamond");
++  Keyboard.keyPress("h");
++  expect(window.h.state.activeTool.type).toBe("hand");
++  act(() => {
++    document.dispatchEvent(
++      new window.KeyboardEvent("keydown", {
++        key: "h",
++        code: "KeyH",
++        bubbles: true,
++        cancelable: true,
++        repeat: true,
++      }),
++    );
++  });
++  expect(window.h.state.activeTool.type).toBe("hand");
++});
+\ No newline at end of file
