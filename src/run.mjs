@@ -187,6 +187,9 @@ export const identityOf = (o) => ({
 	runner: o.runner,
 	fixture: Boolean(o.fixture),
 	...(o.pair && { pair: o.pair }),
+	...(o.notes?.source === "ember" && {
+		notes_file_sha256: o.notes.file_sha256,
+	}),
 });
 
 // Only presence is checked: a spawn error means the tool is absent.
@@ -485,6 +488,7 @@ function emptyRun(o) {
 		case_cost_micro_usd: 0,
 		case_budget_micro_usd: o.caseBudget,
 		...(o.pair && { pair: o.pair }),
+		notes: o.notes ?? { source: "manifest" },
 		error: null,
 		stages: {},
 		model_calls: [],
@@ -653,10 +657,16 @@ async function openRun(o) {
 	await mkdir(runDir, { recursive: true });
 	let run = emptyRun(o);
 	const saved = await readJsonOptional(join(runDir, "run.json"));
-	if (validateRun(saved) && saved.issue === o.issue) run = saved;
-	// Calls the issue's case made before this run folder existed are earlier
-	// runs: they count in the case's spend and not in this run's.
-	else run.case_calls_before = (await caseEvents(o.issue)).length;
+	if (validateRun(saved) && saved.issue === o.issue) {
+		run = saved;
+		// Calls the issue's case made before this run folder existed are earlier
+		// runs: they count in the case's spend and not in this run's.
+	} else {
+		run.case_calls_before = (await caseEvents(o.issue)).length;
+	}
+	// A resumed run keeps its notes provenance; a fresh run records this
+	// invocation's. The journal already refused a resume with other inputs.
+	run.notes = o.notes ?? run.notes ?? { source: "manifest" };
 	run.state = "running";
 	run.call_verdicts ??= {};
 	run.call_rounds ??= {};
