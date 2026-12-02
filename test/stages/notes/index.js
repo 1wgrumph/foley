@@ -39,7 +39,7 @@ import {
 const VALID_APP =
 	"Tools: H hand, V selection, R rectangle, K laser pointer. Hints: click to start a line, drag for a single line, Escape finishes the line.";
 const VALID_TEST =
-	"Render with render(React.createElement(Excalidraw, { handleKeyboardGlobally: true })). Drive via Keyboard and Pointer from test helpers; dialogs render in portals, so query document.";
+	'Render with render(React.createElement(Excalidraw, { handleKeyboardGlobally: true })). Import from "./logic.mjs" and drive via Keyboard and Pointer from test helpers; dialogs render in portals, so query document.';
 const notesReply = () =>
 	modelReply({ app_notes: VALID_APP, test_notes: VALID_TEST });
 
@@ -110,12 +110,70 @@ const SMOKE_FAIL_CREDENTIAL = [
 	'  assert.equal(archiveItem(true), "Not archived", "diagnostic " + ["gh", "p_"].join("") + "A".repeat(24));',
 	"});",
 ].join("\n");
+// TryImport-style dynamic fallback: would pass if run (hides a missing
+// module behind a caught import fallback), so a `passed` outcome can only
+// mean the dynamic import was executed.
+const SMOKE_DYNAMIC = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	"async function tryImport(candidates) {",
+	"  for (const candidate of candidates) {",
+	"    try { return await import(candidate); } catch {}",
+	"  }",
+	'  throw new Error("not found");',
+	"}",
+	'test("smoke", async () => {',
+	'  const mod = await tryImport(["./logic.mjs"]);',
+	"  function render() {",
+	'    return { state: { tool: "selection" }, container: { textContent: "" } };',
+	"  }",
+	"  const Keyboard = {",
+	"    keyPress(view, key) {",
+	'      if (key === "H") view.state.tool = "hand";',
+	'      if (key === "V") view.state.tool = "selection";',
+	'      if (key === "R") view.state.tool = "rectangle";',
+	"    },",
+	"  };",
+	"  const view = render();",
+	'  assert.equal(view.state.tool, "selection");',
+	'  Keyboard.keyPress(view, "H");',
+	'  assert.equal(view.state.tool, "hand");',
+	'  assert.equal(mod.archiveItem(true), "Archived");',
+	"});",
+].join("\n");
+// Static imports include a path not named in test_notes. Would fail with
+// an import error if run, so `failed` alone is not the refusal proof; the
+// feedback must name the missing path.
+const SMOKE_MISSING_PATH = [
+	'import assert from "node:assert/strict";',
+	'import { test } from "node:test";',
+	'import { archiveItem } from "./logic.mjs";',
+	'import { extra } from "./missing-not-in-notes.mjs";',
+	"function render() {",
+	'  return { state: { tool: "selection" }, container: { textContent: "" } };',
+	"}",
+	"const Keyboard = {",
+	"  keyPress(view, key) {",
+	'    if (key === "H") view.state.tool = "hand";',
+	'    if (key === "V") view.state.tool = "selection";',
+	'    if (key === "R") view.state.tool = "rectangle";',
+	"  },",
+	"};",
+	'test("smoke", () => {',
+	"  const view = render();",
+	'  assert.equal(view.state.tool, "selection");',
+	'  Keyboard.keyPress(view, "H");',
+	'  assert.equal(view.state.tool, "hand");',
+	'  assert.equal(archiveItem(true), "Archived");',
+	"  void extra;",
+	"});",
+].join("\n");
 const smokeReply = (code) =>
 	modelReply({ code, filename: SMOKE_FILENAME, assertion: "smoke" });
 const REVISED_APP =
 	"Tools: H hand, V selection, Escape finishes the line, Enter confirms. Hints: drag for a single line, click to start.";
 const REVISED_TEST =
-	"Render with render and drive via Keyboard keyPress. Query document for dialogs; dialogs render in portals. Send H for hand via Keyboard.";
+	'Render with render and import from "./logic.mjs" and drive via Keyboard keyPress. Query document for dialogs; dialogs render in portals. Send H for hand via Keyboard.';
 const smokeReplyWithNotes = (code, appNotes, testNotes) =>
 	modelReply({
 		app_notes: appNotes,
@@ -2045,6 +2103,159 @@ test("TC-NOTES-30", { timeout: 120000 }, async () => {
 					assert.equal(doc.self_check?.rounds, 0);
 					assert.equal(doc.app_notes, VALID_APP);
 					assert.equal(server.requests.length, 2);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-31", { timeout: 120000 }, async () => {
+	// A smoke test with a tryImport-style dynamic import fallback is
+	// refused before it runs, the static-only rule is fed back, and Ember
+	// is re-asked. The dynamic candidate would pass if run, so `passed`
+	// in 2 rounds proves the first round was refused, not executed.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_DYNAMIC), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 3);
+					const secondSmoke = server.requests[2].body.messages;
+					const feedback = secondSmoke[secondSmoke.length - 1].content;
+					assert.ok(
+						feedback.includes("static top-level import"),
+						"feedback must name the static-only rule",
+					);
+					assert.ok(
+						feedback.includes("dynamic import"),
+						"feedback must mention dynamic import",
+					);
+					assert.ok(
+						!feedback.includes("AssertionError"),
+						"refusal feedback is the rule, not runner output",
+					);
+					const firstSmoke = server.requests[1].body.messages;
+					const systemContent = firstSmoke[0].content;
+					assert.ok(
+						systemContent.includes("static top-level import") &&
+							systemContent.includes("dynamic import"),
+						"self-check request must tell Ember the static-only rule",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-32", { timeout: 120000 }, async () => {
+	// A smoke test importing a path not named in test_notes is refused
+	// with feedback naming the missing path; the rule counts as a round.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_MISSING_PATH), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 2);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 3);
+					const secondSmoke = server.requests[2].body.messages;
+					const feedback = secondSmoke[secondSmoke.length - 1].content;
+					assert.ok(
+						feedback.includes("./missing-not-in-notes.mjs"),
+						"feedback must name the missing path",
+					);
+					assert.ok(
+						feedback.includes("must appear in test_notes"),
+						"feedback must state the notes rule",
+					);
+					assert.ok(
+						!feedback.includes("ERR_MODULE_NOT_FOUND") &&
+							!feedback.includes("Failed to resolve import"),
+						"missing-path refusal is the rule, not an import error",
+					);
+				} finally {
+					await child.stop();
+				}
+			},
+		),
+	);
+});
+
+test("TC-NOTES-33", { timeout: 120000 }, async () => {
+	// A static-import smoke test whose paths are all in test_notes passes
+	// in one round; builtins (node:) need not be named in the notes.
+	await temporary((root) =>
+		withEmber(
+			root,
+			[notesReply(), smokeReply(SMOKE_PASS)],
+			async ({ server, env }) => {
+				const { target } = pinFixture(root);
+				const out = join(root, "generated-notes.json");
+				const child = notesChild(root, env, [
+					"--target",
+					target,
+					"--out",
+					out,
+					"--case-budget",
+					"100000",
+					"--runner",
+					"node-test",
+				]);
+				try {
+					const result = await child.done;
+					assert.equal(result.code, 0, result.stderr);
+					const doc = readJson(out);
+					assert.equal(doc.self_check?.status, "passed");
+					assert.equal(doc.self_check?.rounds, 1);
+					assert.equal(doc.smoke_test, SMOKE_PASS);
+					assert.equal(server.requests.length, 2);
+					const smoke = server.requests[1].body.messages;
+					assert.ok(
+						!smoke[smoke.length - 1].content.includes(
+							"must appear in test_notes",
+						),
+						"a passing first round carries no refusal feedback",
+					);
 				} finally {
 					await child.stop();
 				}
