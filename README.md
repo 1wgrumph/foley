@@ -80,14 +80,26 @@ patch also changes behaviour (pressing H twice no longer returns to the
 previous tool), which a maintainer might not accept. Observer: orchestrator,
 Claude Code / Claude Opus 5.5; i7; target revision `eaa7fa3`. Source:
 [`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json).
+The draft pull request for this verified run is in
+[`docs/evidence/10855-draft/PULL_REQUEST.md`](docs/evidence/10855-draft/PULL_REQUEST.md),
+with the patch in
+[`docs/evidence/10855-draft/changes.patch`](docs/evidence/10855-draft/changes.patch),
+which applies with `git apply --check` at `eaa7fa3`. Produce the same draft
+for a verified run with `foley draft-pr <runDir>`, which writes
+`upstream/PULL_REQUEST.md` and `upstream/changes.patch` and also
+`replay-draft.html`, the draft-enabled replay page, beside the run's
+`replay.html`. It makes no model call. The patch is Ember's change plus the
+kept test; Excalidraw is MIT licensed.
 
 ## Results
 
 Every live figure below comes from runs on 2026-11-25, except the wave-5 fix
-runs (9852 runs 30 to 42), which ran on 2026-11-30, and the census rerun and
+runs (9852 runs 30 to 42), which ran on 2026-11-30, the census rerun and
 the final-code runs (9852 runs 43 to 45; census tries 1 to 4 for 10855 and
-9049), which ran on 2026-12-01. Amounts are from the Foley ledger, which
-records the usage the API reports at the published prices.
+9049), which ran on 2026-12-01, and the wave-16 runs (15 open-issue runs,
+9 runs of 9852 with Ember-written notes, the 10855 draft pull request),
+which ran on 2026-12-01 to 2026-12-02. Amounts are from the Foley ledger,
+which records the usage the API reports at the published prices.
 
 ### Three real bug-and-fix pairs
 
@@ -266,7 +278,10 @@ scores each issue's latest run and reports the issue's total beside it.
   2026-12-01 rerun below kept failing tests with no fixed-build control for 2
   of the 11 issues in 10 of 10 runs and verified no patch; the final-code
   runs later on 2026-12-01 verified a patch on 10855 (see
-  [Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)).
+  [Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)); the
+  wave-16 open-issue runs on 2026-12-01/02 kept a failing test once in 15
+  runs and verified no patch (see
+  [Wave 16, 2026-12-01/02](#wave-16-2026-12-0102)).
 - All 25 misses are "failure not shown": reproduction ran, but the page never
   showed the condition's value.
 - The 8 held-out issues are among the 36 attempted, with their second-run
@@ -282,7 +297,9 @@ nearby tests, because its replay on a page built from the patch still showed
 the failure. These are failing tests with no fixed-build control. This
 rerun verified no patch; the final-code runs later on 2026-12-01 verified
 one, on open issue 10855 (see
-[Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)).
+[Final-code runs, 2026-12-01](#final-code-runs-2026-12-01)), and the
+wave-16 open-issue runs on 2026-12-01/02 verified none in 15 runs (see
+[Wave 16, 2026-12-01/02](#wave-16-2026-12-0102)).
 
 Observer: orchestrator, Claude Code / Claude Opus 5.5; i7; 2026-12-01;
 target revision `eaa7fa3`. The 11 census issues that reached
@@ -351,9 +368,57 @@ of the run costs.
 
 Source: [`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json).
 
+### Wave 16, 2026-12-01/02
+
+Observer: orchestrator, Claude Code / Claude Opus 5.5; i7; 2026-12-01 to
+2026-12-02; target revision `eaa7fa3`. Wave 16 added two features
+(`foley notes`, `foley draft-pr`) and ran them live. This work verified
+nothing new: 15 open-issue runs and 9 runs of 9852 with Ember-written notes
+gave 0 verified, and the draft pull request below made no model call.
+
+Open-issue runs: the 9 census issues that reproduced in the first census and
+had not run on the fix stage (census-11 minus 10855 and 9049: 10480, 10863,
+12720, 9240, 9509, 9710, 9782, 9812, 9815), then 3 more tries of the 3 that
+got furthest (9815, 12720, 9782), with manifest notes and a $0.40 per-issue
+cap. 15 runs, 0 verified. 9815 kept a failing test once (pass 1, the patch
+rejected with `test_still_fails`); 12720 and 9782 reproduced in every run
+that reached the proof stage but no failing test was kept
+(`failure_observed`). The other 6 issues were not reproduced on pass 1, and
+9815 was not reproduced on passes 2 and 3. Source:
+[`docs/evidence/live-2026-12-02.json`](docs/evidence/live-2026-12-02.json),
+`open_issue_runs`.
+
+Ember-written notes on 9852 (`foley notes` on the 9852 bug build, then
+`foley run --pair 9852 --notes`): 3 note files and 3 runs each, 0 verified.
+Version 1 (the first prompt, $0.001985) reproduced 0 of 3. Version 2 (asks
+for concrete key bindings and carries Foley's test-file contract,
+$0.005254) reproduced 2 of 3, but every proof attempt crashed on wrong
+imports the notes claimed. Version 3 (adds the self-check: Foley runs a
+smoke test built from the notes and Ember revises from the real error,
+$0.010338) passed its self-check after 3 rounds and reproduced 1 of 3; its
+proof reached an assertion but the test drove the input wrongly. That is
+0 verified with Ember-written notes, against 2 verified of the last 5 runs
+with the person-written notes. Source: `live-2026-12-02.json`,
+`ember_notes`.
+
+Draft pull request: `foley draft-pr` on the verified 10855 run (above) wrote
+`PULL_REQUEST.md` and `changes.patch`; the patch applies with
+`git apply --check` at `eaa7fa3`, and the command made no model call. The
+text and patch are committed at
+[`docs/evidence/10855-draft/PULL_REQUEST.md`](docs/evidence/10855-draft/PULL_REQUEST.md)
+and
+[`docs/evidence/10855-draft/changes.patch`](docs/evidence/10855-draft/changes.patch);
+the patch is
+Ember's change plus the kept test, and Excalidraw is MIT licensed. Source:
+`live-2026-12-02.json`, `draft_pr`.
+
+This work spent $0.663163 (ledger 3,575,639 to 4,238,802 µUSD), equal to the
+sum of the run costs ($0.453053 open-issue runs, $0.192533 Ember-notes runs)
+and the notes costs ($0.017577). Total live spend is now $4.238802.
+
 ### Spend
 
-Total live spend: $3.575639 of the $10 event limit. Foley stops itself at
+Total live spend: $4.238802 of the $10 event limit. Foley stops itself at
 $9.00. The ledger baseline is 0. Source: `node bin/foley.mjs spend` on this
 repository's ledger, copied to
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
@@ -371,17 +436,20 @@ repository's ledger, copied to
 | 9852 runs on the merged code (PR #5 and PR #6), 6 runs | $0.140371 |
 | Census rerun of 11 issues with the target profile, and repeats of 10855 and 9049 (2026-12-01) | $0.484691 |
 | Final-code runs of 9852 and census issues 10855 and 9049 (2026-12-01) | $0.141355 |
-| Total | $3.575639 |
+| Wave 16: open-issue runs and Ember-notes runs (2026-12-01/02) | $0.663163 |
+| Total | $4.238802 |
 
 Item amounts are ledger differences recorded in `logs/S3-RETURN.md`,
 `logs/S3b-RETURN.md`, `logs/S5-RETURN.md`, `logs/S6-RETURN.md`,
 `logs/S6b-RETURN.md`, [`docs/evidence/9852-repeats.txt`](docs/evidence/9852-repeats.txt)
 for the two merged-code items,
 [`docs/evidence/census-rerun-2026-12-01.json`](docs/evidence/census-rerun-2026-12-01.json)
-for the census-rerun item and
+for the census-rerun item,
 [`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json)
-for the final-code item. They add
-up to the ledger total (3,575,639 µUSD). The ledger is Foley's own record of the usage the API
+for the final-code item and
+[`docs/evidence/live-2026-12-02.json`](docs/evidence/live-2026-12-02.json)
+for the wave-16 item. They add
+up to the ledger total (4,238,802 µUSD). The ledger is Foley's own record of the usage the API
 reported; it was not checked against the provider's billing page.
 
 ### Measured Ember facts
@@ -489,6 +557,12 @@ and `logs/S3b-RETURN.md`.
 - No comment was posted on any upstream issue. Foley writes drafts
   (`comment.md`) only and has no GitHub write code.
 - Census issues have no fixed build, so no census result is a proof.
+- Ember-written notes (`foley notes`) now reproduce 9852 (2 of 3 on version
+  2, 1 of 3 on version 3, 0 of 3 on version 1) but have not produced a
+  verified patch (0 verified in 9 runs, 2026-12-01 to 2026-12-02). The
+  verified results above still use the person-written notes. The notes
+  prompt was changed twice after live runs on 9852, each time in response to
+  what the live run showed; each change names no target file, key or issue.
 - The repeated-request usage figure from the probe is unexplained. Separately,
   a cache hit on the Watch request lowers a run's cost.
 - The sandbox was not tested with attempts to break out of it.
@@ -577,10 +651,15 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":3575639,"booked":0,"total":3575639,"per_stage":{"probe":5606,"watch":1296480,"repro":1704673,"prove":376620,"fix":177962}}
+{"baseline":0,"settled":4238802,"booked":0,"total":4238802,"per_stage":{"probe":5606,"watch":1296480,"repro":1704673,"prove":376620,"fix":177962,"notes":17577}}
 ```
 
-The `per_stage` values do not sum to the total by 14,298 µUSD, a difference present in every earlier output.
+The `per_stage` values do not sum to the total by 659,884 µUSD: the
+wave-16 run costs ($645,586) are in the settled total but the wave-16
+evidence file records run totals only, not their per-stage split, on top
+of the 14,298 µUSD shortfall present in every earlier output. The wave-16
+notes costs ($17,577) are in `per_stage.notes`; see
+[`docs/evidence/live-2026-12-02.json`](docs/evidence/live-2026-12-02.json).
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
 census, `eval` for the held-out set, `notes` for `foley.notes/1` from the

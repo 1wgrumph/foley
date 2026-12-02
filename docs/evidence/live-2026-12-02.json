@@ -1,0 +1,554 @@
+{
+ "schema": "foley.live-evidence/1",
+ "observer": "orchestrator (Claude Code / Claude Opus 5.5), i7, 2026-12-01 to 2026-12-02",
+ "model": "muse-ember-1.0",
+ "census_target_revision": "eaa7fa3",
+ "open_issue_runs": {
+  "note": "The 9 census issues that reproduced in the first census and had not been run on the current fix stage (census-11 minus 10855 and 9049), then 3 more tries of the 3 that got furthest (9815, 12720, 9782). Manifest notes. Per-issue cap $0.40.",
+  "runs": [
+   {
+    "label": "pass 1",
+    "issue": 10480,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 31097,
+    "elapsed_ms": 173343,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 10863,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 24308,
+    "elapsed_ms": 534322,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 12720,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 14795,
+    "elapsed_ms": 98916,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 9240,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 36100,
+    "elapsed_ms": 285611,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 9509,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 34812,
+    "elapsed_ms": 273029,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 9710,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 57902,
+    "elapsed_ms": 479004,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 9782,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 35370,
+    "elapsed_ms": 327406,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 9812,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 26774,
+    "elapsed_ms": 189849,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 1",
+    "issue": 9815,
+    "verdict": "failing_test_no_control",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "red_test",
+     "fix": "patch_rejected",
+     "report": "ok"
+    },
+    "fix_status": "patch_rejected",
+    "fix_reason": "test_still_fails",
+    "cost_micro_usd": 23108,
+    "elapsed_ms": 136828,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 2",
+    "issue": 12720,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 19199,
+    "elapsed_ms": 131352,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 2",
+    "issue": 9782,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 30085,
+    "elapsed_ms": 285639,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 2",
+    "issue": 9815,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 27192,
+    "elapsed_ms": 254327,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 3",
+    "issue": 12720,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 26896,
+    "elapsed_ms": 206942,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 3",
+    "issue": 9782,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 33803,
+    "elapsed_ms": 344274,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   },
+   {
+    "label": "pass 3",
+    "issue": 9815,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 31612,
+    "elapsed_ms": 315850,
+    "notes_source": "manifest",
+    "notes_sha256": null,
+    "self_check": null,
+    "foley_revision": "30741d7"
+   }
+  ],
+  "verified": 0
+ },
+ "ember_notes": {
+  "note": "foley notes on the 9852 bug build, then 9852 pair runs with --notes. v1: first prompt; v2: prompt asks for concrete key bindings and carries Foley's test-file contract; v3: adds the self-check (Foley runs a smoke test built from the notes, up to 3 rounds). Three earlier runs with v1 were refused at Watch for $0 because the 9852 case had already spent $0.69 of a $0.40 case budget; they were rerun with the usual $1.50 case budget and are not listed.",
+  "files": [
+   {
+    "file": "ember-notes.json",
+    "sha256": "ec26f0e01f6a01bc7a19fa9599e6a0f600375944b460adeca9ebcd58611db7ef",
+    "cost_micro_usd": 1985,
+    "files_read": 21,
+    "self_check": null,
+    "target_revision": "4ce70b815eccbe684866f83d2dcbcba8fc8a97a6",
+    "foley_revision": "2adacf4"
+   },
+   {
+    "file": "ember-notes-2.json",
+    "sha256": "74e35f4ba9571d5fc30d6cdc6e7ee776028fcb99aefccfbfe3e633886df4c166",
+    "cost_micro_usd": 5254,
+    "files_read": 47,
+    "self_check": null,
+    "target_revision": "4ce70b815eccbe684866f83d2dcbcba8fc8a97a6",
+    "foley_revision": "5cff151"
+   },
+   {
+    "file": "ember-notes-3.json",
+    "sha256": "56b3a4fcf7754c790572e0966fae7d32ed0acabcd22b15367ddc262a4c47ab8e",
+    "cost_micro_usd": 10338,
+    "files_read": 42,
+    "self_check": {
+     "status": "passed",
+     "rounds": 3
+    },
+    "target_revision": "4ce70b815eccbe684866f83d2dcbcba8fc8a97a6",
+    "foley_revision": "206909c"
+   }
+  ],
+  "runs": [
+   {
+    "label": "notes run 1",
+    "issue": 9852,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "fixed_build_conflict",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 27093,
+    "elapsed_ms": 166536,
+    "notes_source": "ember",
+    "notes_sha256": "ec26f0e01f6a01bc7a19fa9599e6a0f600375944b460adeca9ebcd58611db7ef",
+    "self_check": null,
+    "foley_revision": "2adacf4"
+   },
+   {
+    "label": "notes run 2",
+    "issue": 9852,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "fixed_build_conflict",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 30717,
+    "elapsed_ms": 182968,
+    "notes_source": "ember",
+    "notes_sha256": "ec26f0e01f6a01bc7a19fa9599e6a0f600375944b460adeca9ebcd58611db7ef",
+    "self_check": null,
+    "foley_revision": "2adacf4"
+   },
+   {
+    "label": "notes run 3",
+    "issue": 9852,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "not_reproduced",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 35682,
+    "elapsed_ms": 220892,
+    "notes_source": "ember",
+    "notes_sha256": "ec26f0e01f6a01bc7a19fa9599e6a0f600375944b460adeca9ebcd58611db7ef",
+    "self_check": null,
+    "foley_revision": "2adacf4"
+   },
+   {
+    "label": "notes2 run 1",
+    "issue": 9852,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "fixed_build_conflict",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 21324,
+    "elapsed_ms": 106967,
+    "notes_source": "ember",
+    "notes_sha256": "74e35f4ba9571d5fc30d6cdc6e7ee776028fcb99aefccfbfe3e633886df4c166",
+    "self_check": null,
+    "foley_revision": "5cff151"
+   },
+   {
+    "label": "notes2 run 2",
+    "issue": 9852,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 10619,
+    "elapsed_ms": 66463,
+    "notes_source": "ember",
+    "notes_sha256": "74e35f4ba9571d5fc30d6cdc6e7ee776028fcb99aefccfbfe3e633886df4c166",
+    "self_check": null,
+    "foley_revision": "5cff151"
+   },
+   {
+    "label": "notes2 run 3",
+    "issue": 9852,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 11580,
+    "elapsed_ms": 71433,
+    "notes_source": "ember",
+    "notes_sha256": "74e35f4ba9571d5fc30d6cdc6e7ee776028fcb99aefccfbfe3e633886df4c166",
+    "self_check": null,
+    "foley_revision": "5cff151"
+   },
+   {
+    "label": "notes3 run 1",
+    "issue": 9852,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "fixed_build_conflict",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 24845,
+    "elapsed_ms": 127771,
+    "notes_source": "ember",
+    "notes_sha256": "56b3a4fcf7754c790572e0966fae7d32ed0acabcd22b15367ddc262a4c47ab8e",
+    "self_check": {
+     "status": "passed",
+     "rounds": 3
+    },
+    "foley_revision": "206909c"
+   },
+   {
+    "label": "notes3 run 2",
+    "issue": 9852,
+    "verdict": "failure_observed",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "reproduced",
+     "prove": "not_verified",
+     "fix": "not_applicable",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 16201,
+    "elapsed_ms": 80432,
+    "notes_source": "ember",
+    "notes_sha256": "56b3a4fcf7754c790572e0966fae7d32ed0acabcd22b15367ddc262a4c47ab8e",
+    "self_check": {
+     "status": "passed",
+     "rounds": 3
+    },
+    "foley_revision": "206909c"
+   },
+   {
+    "label": "notes3 run 3",
+    "issue": 9852,
+    "verdict": "attempted_miss",
+    "stages": {
+     "watch": "ok",
+     "locate": "ok",
+     "repro": "fixed_build_conflict",
+     "report": "ok"
+    },
+    "fix_status": null,
+    "fix_reason": null,
+    "cost_micro_usd": 14472,
+    "elapsed_ms": 74461,
+    "notes_source": "ember",
+    "notes_sha256": "56b3a4fcf7754c790572e0966fae7d32ed0acabcd22b15367ddc262a4c47ab8e",
+    "self_check": {
+     "status": "passed",
+     "rounds": 3
+    },
+    "foley_revision": "206909c"
+   }
+  ],
+  "reproduced": {
+   "v1": "0 of 3",
+   "v2": "2 of 3",
+   "v3": "1 of 3"
+  },
+  "verified": 0
+ },
+ "draft_pr": {
+  "run": "10855 (verified 2026-12-01, census try 4)",
+  "foley_revision": "770f1b4",
+  "outputs": [
+   "upstream/PULL_REQUEST.md",
+   "upstream/changes.patch",
+   "replay-draft.html"
+  ],
+  "git_apply_check_at_eaa7fa3": "passes",
+  "model_calls": 0
+ },
+ "spend": {
+  "ledger_before_micro_usd": 3575639,
+  "ledger_after_micro_usd": 4238802,
+  "this_work_micro_usd": 663163
+ }
+}
