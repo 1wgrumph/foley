@@ -62,6 +62,14 @@ const homePath = ["/", "Users/", "someuser", "/file.txt"].join("");
 
 function notesChild(root, env, extra) {
 	const cli = entry("bin/foley.mjs");
+	// Self-check runs only when a runner is given; generation-only tests
+	// disable the sandbox so they stay on the notes loop alone. The
+	// self-check tests in TC-NOTES-19..23 pass --runner and therefore run
+	// the prove sandbox. On hosts without unshare the sandbox is
+	// unavailable and self_check is unavailable, which is also handled.
+	const childEnv = extra.includes("--runner")
+		? env
+		: { ...env, FOLEY_DISABLE_ISOLATION: "1" };
 	return startChild(
 		[
 			"--import",
@@ -70,7 +78,7 @@ function notesChild(root, env, extra) {
 			"notes",
 			...extra,
 		],
-		{ cwd: root, env },
+		{ cwd: root, env: childEnv },
 	);
 }
 
@@ -1223,7 +1231,12 @@ test("TC-NOTES-21", { timeout: 120000 }, async () => {
 	await temporary((root) =>
 		withEmber(
 			root,
-			[notesReply(), smokeReply(SMOKE_FAIL), smokeReply(SMOKE_FAIL), smokeReply(SMOKE_FAIL)],
+			[
+				notesReply(),
+				smokeReply(SMOKE_FAIL),
+				smokeReply(SMOKE_FAIL),
+				smokeReply(SMOKE_FAIL),
+			],
 			async ({ server, env }) => {
 				const { target } = pinFixture(root);
 				const out = join(root, "generated-notes.json");
@@ -1240,7 +1253,10 @@ test("TC-NOTES-21", { timeout: 120000 }, async () => {
 				try {
 					const result = await child.done;
 					assert.equal(result.code, 0, result.stderr);
-					assert.ok(existsSync(out), "notes file must be written even when self-check fails");
+					assert.ok(
+						existsSync(out),
+						"notes file must be written even when self-check fails",
+					);
 					const doc = readJson(out);
 					assert.equal(doc.self_check?.status, "failed");
 					assert.equal(doc.self_check?.rounds, 3);
@@ -1260,7 +1276,12 @@ test("TC-NOTES-22", { timeout: 120000 }, async () => {
 	await temporary((root) =>
 		withEmber(
 			root,
-			[notesReply(), smokeReply(SMOKE_REFUSED), smokeReply(SMOKE_REFUSED), smokeReply(SMOKE_REFUSED)],
+			[
+				notesReply(),
+				smokeReply(SMOKE_REFUSED),
+				smokeReply(SMOKE_REFUSED),
+				smokeReply(SMOKE_REFUSED),
+			],
 			async ({ server, env }) => {
 				const { target } = pinFixture(root);
 				const out = join(root, "generated-notes.json");
@@ -1353,7 +1374,10 @@ test("TC-NOTES-23", { timeout: 180000 }, async () => {
 			]);
 			const result = await child.done;
 			assert.equal(result.code, 0, result.stderr);
-			assert.ok(existsSync(out), "mid self-check budget refusal still writes notes");
+			assert.ok(
+				existsSync(out),
+				"mid self-check budget refusal still writes notes",
+			);
 			const doc = readJson(out);
 			assert.equal(doc.self_check?.status, "failed");
 			assert.equal(server.requests.length, 1);

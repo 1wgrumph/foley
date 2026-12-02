@@ -64,7 +64,7 @@ const HELP = `usage: foley <command> [options]
   eval [--labels FILE] [--budget-usd USD] [--max-issues N] [--dry-run]
       [--target DIR --app-origin URL --runner NAME and the backlog options]
       [--notes FILE]
-  notes --target DIR --out FILE [--case-budget MICRO_USD] [--live] [--dry-run]
+  notes --target DIR --out FILE [--case-budget MICRO_USD] [--runner NAME] [--live] [--dry-run]
       (Ember writes foley.notes/1 from the target checkout alone)
   spend [--dry-run]
   baseline <micro-usd>
@@ -125,9 +125,19 @@ function withNotes(o, notes) {
 			// The notes' own revision, which may differ from the run's when
 			// the notes were generated at the bug revision of a pair.
 			target_revision: notes.doc.target_revision,
+			...(notes.doc.self_check && { self_check: notes.doc.self_check }),
 		};
 	} else o.notes = { source: "manifest" };
 	return o;
+}
+
+// A notes file whose self-check did not pass is still used, but the run says so.
+function maybeWarn(notes) {
+	if (notes?.doc?.self_check && notes.doc.self_check.status !== "passed") {
+		console.warn(
+			`warning: notes self-check ${notes.doc.self_check.status} in ${notes.doc.self_check.rounds} round(s); notes have not passed a smoke test`,
+		);
+	}
 }
 
 // The `--out FILE` of `foley notes`: it need not exist yet, but must stay
@@ -185,6 +195,7 @@ async function runOptions(issue, v) {
 	// A bad notes file refuses before any model call, and before pair
 	// resolution, so `run --pair --notes <bad>` names the notes file.
 	const notes = await loadNotesOverride(v);
+	maybeWarn(notes);
 	if (v.pair === undefined) {
 		if (!v["issue-url"] || !v.recording)
 			throw new Refusal(
@@ -328,6 +339,7 @@ async function processCensus(census, v, { total, perIssue, population }) {
 		v["max-issues"] === undefined ? undefined : integer(v["max-issues"]);
 	// A bad notes file refuses before any model call, including dry runs.
 	const notes = await loadNotesOverride(v);
+	maybeWarn(notes);
 	const profile = targetProfile();
 	const base = preflight({
 		...common(v),
@@ -511,11 +523,24 @@ async function notesCmd(extra, v) {
 	}
 	// No run lock: the ledger's own lock serialises spend, and `--out` is a
 	// standalone file that no stage journal owns.
+	const runner = v.runner ?? "node-test";
+	let refusedTestCalls = [];
+	let memoryMiB = 256;
+	try {
+		const profile = targetProfile();
+		refusedTestCalls = profile.refusedTestCalls ?? [];
+		memoryMiB = profile.memoryMiB ?? 256;
+	} catch {
+		// A missing manifest is not a notes failure; the self-check just has no rule.
+	}
 	const result = await generateNotes({
 		targetDir: target,
 		callEmber,
 		caseId: NOTES_CASE,
 		caseBudget,
+		runner,
+		refusedTestCalls,
+		memoryMiB,
 	});
 	if (result.status === "ok") {
 		await mkdir(dirname(out), { recursive: true });
