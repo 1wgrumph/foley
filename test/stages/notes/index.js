@@ -999,7 +999,10 @@ test("TC-NOTES-16", { timeout: 120000 }, async () => {
 					assert.match(sent, /key-handling and translation code/);
 					assert.match(sent, /plain JavaScript with no JSX and no TypeScript/);
 					assert.match(sent, /target checkout root as regression\.test\.mjs/);
-					assert.match(sent, /Foley runs it offline with the target's own runner/);
+					assert.match(
+						sent,
+						/Foley runs it offline with the target's own runner/,
+					);
 					assert.match(sent, /state must be driven through input/);
 					assert.match(sent, /at most 20 of these in total/);
 					assert.doesNotMatch(sent, /at most 8 of these in total/);

@@ -76,15 +76,19 @@ function validNotesText(text) {
 export function hasKeyBindings(text) {
 	if (typeof text !== "string") return false;
 	if (
-		(text.match(
-			/\b(?:Alt|Control|Ctrl|Cmd|Command|Meta|Shift)\s*\+\s*(?:[A-Za-z0-9]|\+|-|=|\/)/gi,
-		) ?? []).length >= 1
+		(
+			text.match(
+				/\b(?:Alt|Control|Ctrl|Cmd|Command|Meta|Shift)\s*\+\s*(?:[A-Za-z0-9]|\+|-|=|\/)/gi,
+			) ?? []
+		).length >= 1
 	)
 		return true;
 	if (
-		(text.match(
-			/\b(?:Escape|Delete|Backspace|Enter|Tab|Space|Arrow(?:Up|Down|Left|Right))\b/g,
-		) ?? []).length >= 1
+		(
+			text.match(
+				/\b(?:Escape|Delete|Backspace|Enter|Tab|Space|Arrow(?:Up|Down|Left|Right))\b/g,
+			) ?? []
+		).length >= 1
 	)
 		return true;
 	if ((text.match(/\bF(?:1[0-2]|[1-9])\b/g) ?? []).length >= 1) return true;
@@ -314,7 +318,9 @@ function runTool(output, root, tracked) {
 		return { error: "file must be a tracked file inside the target" };
 	if (!Number.isSafeInteger(line) || line < 1)
 		return { error: "read.line must be a positive integer" };
-	const result = { read: { file, ...notesExcerpt(readLines(root, file), line) } };
+	const result = {
+		read: { file, ...notesExcerpt(readLines(root, file), line) },
+	};
 	return hasCredentialShape(JSON.stringify(result))
 		? { error: "the read result has a credential shape" }
 		: result;
