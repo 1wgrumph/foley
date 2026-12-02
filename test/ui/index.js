@@ -1359,3 +1359,111 @@ test("TC-R14-7/mov-boundaries", { timeout: 120000 }, async () => {
 		}
 	});
 });
+
+test("TC-DRAFT-UI", { timeout: 240000 }, async () => {
+	const renderReplay = await product("ui/render.mjs", "renderReplay");
+	const draftPr = await product("src/draft-pr.mjs", "draftPr");
+	const { default: AxeBuilder } = await import("@axe-core/playwright");
+	// Without a draft the section does not render.
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			const view = await openStatic(browser, pagePath(runDir));
+			try {
+				assert.equal(
+					await view.page.getByTestId("draft-pr").isVisible(),
+					false,
+					"No draft section without upstream files",
+				);
+				checkLocalPage(view);
+			} finally {
+				await view.context.close();
+			}
+		});
+	});
+	// With a draft the section shows the rendered text, escaped, and a
+	// download link whose bytes are the patch.
+	await temporary(async (runDir) => {
+		fixedRun(runDir);
+		const run = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
+		run.title = "Archive shows the wrong status";
+		writeJson(join(runDir, "run.json"), run);
+		await draftPr(runDir);
+		const draftPath = join(runDir, "upstream", "PULL_REQUEST.md");
+		const patchPath = join(runDir, "upstream", "changes.patch");
+		// Append markup-shaped text: the page must show it as text, not run it.
+		writeFileSync(
+			draftPath,
+			`${readFileSync(draftPath, "utf8")}\n<script>synthetic draft script</script>\n`,
+		);
+		const patchBytes = readFileSync(patchPath);
+		await renderReplay(runDir);
+		await withBrowser(async (browser) => {
+			for (const viewport of [
+				{ width: 1280, height: 800 },
+				{ width: 390, height: 844 },
+			]) {
+				const view = await openStatic(browser, pagePath(runDir), viewport);
+				try {
+					const section = view.page.getByTestId("draft-pr");
+					await section.waitFor({ state: "visible" });
+					// biome-ignore lint/performance/useDomNodeTextContent: Assert rendered text.
+					const text = await section.innerText();
+					for (const shown of [
+						"Draft pull request",
+						"Fix: Archive shows the wrong status",
+						"Written by Muse Ember 1.0 through Foley",
+					]) {
+						assert.ok(text.includes(shown), `Draft section lacks ${shown}`);
+					}
+					assert.ok(
+						text.includes("<script>synthetic draft script</script>"),
+						"Draft markup must be shown as text",
+					);
+					assert.equal(
+						await view.page
+							.locator("script")
+							.filter({ hasText: "synthetic draft script" })
+							.count(),
+						0,
+						"Draft markup must not create a script element",
+					);
+					const href = await view.page
+						.getByTestId("draft-pr-download")
+						.getAttribute("href");
+					assert.ok(
+						typeof href === "string" && href.startsWith("data:text/plain;base64,"),
+						"Patch must embed as a data URL",
+					);
+					assert.deepEqual(
+						Buffer.from(href.split(",", 2)[1], "base64"),
+						patchBytes,
+						"Downloaded patch differs from upstream/changes.patch",
+					);
+					assert.equal(
+						await view.page.evaluate(
+							() => document.documentElement.scrollWidth <= innerWidth,
+						),
+						true,
+						"Draft section must not overflow at phone width",
+					);
+					const axe = await new AxeBuilder({ page: view.page }).analyze();
+					assert.deepEqual(
+						axe.violations
+							.filter(
+								(v) =>
+									["serious", "critical"].includes(v.impact) ||
+									v.id === "color-contrast",
+							)
+							.map((v) => v.id),
+						[],
+					);
+					checkLocalPage(view);
+				} finally {
+					await view.context.close();
+				}
+			}
+		});
+	});
+});
