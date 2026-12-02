@@ -396,7 +396,11 @@ $0.005254) reproduced 2 of 3, but every proof attempt crashed on wrong
 imports the notes claimed. Version 3 (adds the self-check: Foley runs a
 smoke test built from the notes and Ember revises from the real error,
 $0.010338) passed its self-check after 3 rounds and reproduced 1 of 3; its
-proof reached an assertion but the test drove the input wrongly. That is
+proof reached an assertion but the test drove the input wrongly. The passing
+smoke test pressed H and saw the hand tool, but it tried several import paths
+and fell back when one failed, so the notes still named a test helper module
+that does not exist; two of that run's proof attempts failed on that import.
+That is
 0 verified with Ember-written notes, against 2 verified of the last 5 runs
 with the person-written notes. Source: `live-2026-12-02.json`,
 `ember_notes`.
