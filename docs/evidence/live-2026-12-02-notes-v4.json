@@ -1,0 +1,107 @@
+{
+ "schema": "foley.live-evidence/1",
+ "observer": "orchestrator (Claude Code / Claude Opus 5.5), i7, 2026-12-02",
+ "model": "muse-ember-1.0",
+ "note": "Notes v4: foley notes at main 0f6d45f (self-check with static imports only, every imported target path named in test_notes) on the 9852 bug build, then three 9852 pair runs with --notes and a 1,500,000 \u00b5USD case budget. The self-check failed after 3 rounds; every proof attempt that failed on an import named a render helper module that does not exist in the target.",
+ "notes_file": {
+  "sha256": "1dfac62f8e26d54c0e4f7555a5f76d11aafc5aff2d02b7706abbd6e058321aa9",
+  "cost_micro_usd": 9374,
+  "files_read": 65,
+  "self_check": {
+   "status": "failed",
+   "rounds": 3
+  },
+  "target_revision": "4ce70b815eccbe684866f83d2dcbcba8fc8a97a6",
+  "foley_revision": "0f6d45f"
+ },
+ "runs": [
+  {
+   "label": "notes4 run 1",
+   "issue": 9852,
+   "verdict": "failure_observed",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "not_verified",
+    "fix": "not_applicable",
+    "report": "ok"
+   },
+   "cost_micro_usd": 17195,
+   "elapsed_ms": 88495,
+   "notes_sha256": "1dfac62f8e26d54c0e4f7555a5f76d11aafc5aff2d02b7706abbd6e058321aa9",
+   "self_check": {
+    "status": "failed",
+    "rounds": 3
+   },
+   "proof_attempt_reasons": [
+    "import_error",
+    "import_error",
+    "import_error",
+    "import_error"
+   ],
+   "foley_revision": "0f6d45f"
+  },
+  {
+   "label": "notes4 run 2",
+   "issue": 9852,
+   "verdict": "failure_observed",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "not_verified",
+    "fix": "not_applicable",
+    "report": "ok"
+   },
+   "cost_micro_usd": 19016,
+   "elapsed_ms": 101835,
+   "notes_sha256": "1dfac62f8e26d54c0e4f7555a5f76d11aafc5aff2d02b7706abbd6e058321aa9",
+   "self_check": {
+    "status": "failed",
+    "rounds": 3
+   },
+   "proof_attempt_reasons": [
+    "import_error",
+    "test_error",
+    "import_error",
+    "import_error"
+   ],
+   "foley_revision": "0f6d45f"
+  },
+  {
+   "label": "notes4 run 3",
+   "issue": 9852,
+   "verdict": "failure_observed",
+   "stages": {
+    "watch": "ok",
+    "locate": "ok",
+    "repro": "reproduced",
+    "prove": "not_verified",
+    "fix": "not_applicable",
+    "report": "ok"
+   },
+   "cost_micro_usd": 17618,
+   "elapsed_ms": 102607,
+   "notes_sha256": "1dfac62f8e26d54c0e4f7555a5f76d11aafc5aff2d02b7706abbd6e058321aa9",
+   "self_check": {
+    "status": "failed",
+    "rounds": 3
+   },
+   "proof_attempt_reasons": [
+    "import_error",
+    "test_error",
+    "seeds_state",
+    "import_error"
+   ],
+   "foley_revision": "0f6d45f"
+  }
+ ],
+ "reproduced": "3 of 3",
+ "verified": 0,
+ "spend": {
+  "ledger_before_micro_usd": 4238802,
+  "ledger_after_micro_usd": 4302005,
+  "this_work_micro_usd": 63203
+ }
+}

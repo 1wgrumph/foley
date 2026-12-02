@@ -405,6 +405,15 @@ That is
 with the person-written notes. Source: `live-2026-12-02.json`,
 `ember_notes`.
 
+Version 4 (`main` `0f6d45f`: the smoke test may use only static imports, and
+every target path it imports must be named in the notes; $0.009374) failed its
+self-check after 3 rounds, so Foley wrote the notes with
+`self_check: failed` and warned. With them, 9852 reproduced 3 of 3, the best
+result with Ember-written notes, and verified 0 of 3: in every run the proof
+attempts failed on a render helper module the notes name, which does not exist
+in the target. The self-check flagged exactly that. Source:
+[`docs/evidence/live-2026-12-02-notes-v4.json`](docs/evidence/live-2026-12-02-notes-v4.json).
+
 Draft pull request: `foley draft-pr` on the verified 10855 run (above) wrote
 `PULL_REQUEST.md` and `changes.patch`; the patch applies with
 `git apply --check` at `eaa7fa3`, and the command made no model call. The
@@ -418,11 +427,13 @@ Ember's change plus the kept test, and Excalidraw is MIT licensed. Source:
 
 This work spent $0.663163 (ledger 3,575,639 to 4,238,802 µUSD), equal to the
 sum of the run costs ($0.453053 open-issue runs, $0.192533 Ember-notes runs)
-and the notes costs ($0.017577). Total live spend is now $4.238802.
+and the notes costs ($0.017577). Notes version 4 and its three runs spent
+$0.063203 more (ledger 4,238,802 to 4,302,005 µUSD). Total live spend is now
+$4.302005.
 
 ### Spend
 
-Total live spend: $4.238802 of the $10 event limit. Foley stops itself at
+Total live spend: $4.302005 of the $10 event limit. Foley stops itself at
 $9.00. The ledger baseline is 0. Source: `node bin/foley.mjs spend` on this
 repository's ledger, copied to
 [`docs/evidence/spend-summary.json`](docs/evidence/spend-summary.json).
@@ -441,7 +452,8 @@ repository's ledger, copied to
 | Census rerun of 11 issues with the target profile, and repeats of 10855 and 9049 (2026-12-01) | $0.484691 |
 | Final-code runs of 9852 and census issues 10855 and 9049 (2026-12-01) | $0.141355 |
 | Wave 16: open-issue runs and Ember-notes runs (2026-12-01/02) | $0.663163 |
-| Total | $4.238802 |
+| Wave 16: Ember notes version 4 and three 9852 runs (2026-12-02) | $0.063203 |
+| Total | $4.302005 |
 
 Item amounts are ledger differences recorded in `logs/S3-RETURN.md`,
 `logs/S3b-RETURN.md`, `logs/S5-RETURN.md`, `logs/S6-RETURN.md`,
@@ -452,8 +464,10 @@ for the census-rerun item,
 [`docs/evidence/live-2026-12-01.json`](docs/evidence/live-2026-12-01.json)
 for the final-code item and
 [`docs/evidence/live-2026-12-02.json`](docs/evidence/live-2026-12-02.json)
-for the wave-16 item. They add
-up to the ledger total (4,238,802 µUSD). The ledger is Foley's own record of the usage the API
+for the wave-16 item and
+[`docs/evidence/live-2026-12-02-notes-v4.json`](docs/evidence/live-2026-12-02-notes-v4.json)
+for the notes-version-4 item. They add
+up to the ledger total (4,302,005 µUSD). The ledger is Foley's own record of the usage the API
 reported; it was not checked against the provider's billing page.
 
 ### Measured Ember facts
@@ -655,15 +669,10 @@ In the fresh clone it printed a zero total. On the project's own ledger, after
 every live run, it printed:
 
 ```text
-{"baseline":0,"settled":4238802,"booked":0,"total":4238802,"per_stage":{"probe":5606,"watch":1296480,"repro":1704673,"prove":376620,"fix":177962,"notes":17577}}
+{"baseline":0,"settled":4302005,"booked":0,"total":4302005,"per_stage":{"probe":5606,"watch":1508331,"repro":2042527,"prove":510966,"fix":193326,"notes":26951}}
 ```
 
-The `per_stage` values do not sum to the total by 659,884 µUSD: the
-wave-16 run costs ($645,586) are in the settled total but the wave-16
-evidence file records run totals only, not their per-stage split, on top
-of the 14,298 µUSD shortfall present in every earlier output. The wave-16
-notes costs ($17,577) are in `per_stage.notes`; see
-[`docs/evidence/live-2026-12-02.json`](docs/evidence/live-2026-12-02.json).
+The `per_stage` values do not sum to the total by 14,298 µUSD, a difference present in every earlier output.
 
 `node bin/foley.mjs help` lists every command, including `backlog` for the
 census, `eval` for the held-out set, `notes` for `foley.notes/1` from the
